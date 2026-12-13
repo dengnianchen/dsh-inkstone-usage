@@ -12,6 +12,7 @@
   - **模型墨点趋势**堆叠面积图，支持 今天 / 24 小时 / 48 小时 / 7 / 14 / 30 天切换（前三档按小时分桶），按模型分层；
   - **模型用量分布**：左侧环形占比图 + 右侧吞吐量横条排名（输出 token / 耗时），下方统计表（请求数、输入/输出 Token、墨点、平均耗时、Tokens/s、墨点/请求，含总计行）；
   - 限速窗口（无窗口的账号直接说明）、墨点包表；
+  - **TPM / RPM**：按分钟统计的 token 与请求速率柱状图，用水平虚线标出平台限额（含 90% / 70% 参考线），支持 30 分钟 / 1 小时 / 6 小时窗口；长窗口取区间内最忙的一分钟，不做平均，避免掩盖逼近限额的时刻；
   - **用量明细**表：时间、模型、Key、输入/输出/缓存 Token、墨点、耗时、状态；按模型和状态筛选，分页（每页 20 条），时间窗口跟随上面的天数切换；
   - **同步历史**：最近 8 次同步的时间、耗时、全量/增量、各接口结果。
 - **展开面板**：剩余墨点、墨点包数量、5h 与 7d 窗口进度条（含重置倒计时）、今日墨点 / 请求数 / Token、近 7 天柱状图、最近 4 条请求。
@@ -26,7 +27,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.6
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.7
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -100,7 +101,7 @@ crontab -e
 
 | 接口 | 用途 |
 | --- | --- |
-| `GET /api/tokenplan/v1/credits/balance` | `available_credits`（即网页「我的墨点」）、`active_package_count`、`usage_windows["5h"/"7d"]` |
+| `GET /api/tokenplan/v1/credits/balance` | `available_credits`（即网页「我的墨点」）、`active_package_count`、`usage_windows["5h"/"7d"]`、`rpm_limit` / `tpm_limit`（TPM·RPM 图里的限额线） |
 | `GET /api/tokenplan/v1/credits/packages?status=all&page=1&page_size=50` | 墨点包 |
 | `GET /api/tokenplan/v1/usage/summary?start_date&end_date` | 数字在 `summary` 里（`consumed_credits`、`total_tokens`、`request_count`、各类 token），按日序列在 `daily_usage` 里 |
 | `GET /api/tokenplan/v1/usage/logs?...&page=1&page_size=20` | 请求明细（`deducted_credits`、ISO 格式 `created_at`；**page_size 只能是 20/50/100**），支持 `model` / `status` / `start_date` / `end_date` 筛选与分页 |
@@ -131,6 +132,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.7` — 新增 TPM / RPM 柱状图，用水平虚线标出平台限额；长窗口按"区间内最忙一分钟"聚合而非平均。
 - `0.1.0-alpha.6` — 新增「24 小时 / 48 小时」滚动窗口（按小时分桶）；修正小时分桶跨天时的键冲突（`20` 曾把昨天与今天合并），x 轴在日界改显日期。
 - `0.1.0-alpha.5` — 本地请求记录不再有保留期上限（对齐原工具）；写入改为增量 append + 自动 compact，同步窗口改为"追到平台最早一条"，不再受 `historyDays` 限制。
 - `0.1.0-alpha.4` — 看板改为纯本地读：新增 `logs.jsonl` 请求记录库，同步时增量落库，趋势/模型分布/明细分页筛选全部查本地（3.7s → 1–2ms），token 失效不再影响查看历史。
