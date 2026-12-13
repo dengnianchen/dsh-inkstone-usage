@@ -306,6 +306,15 @@ window.__ModuleLoader__.load({
 .ink-dash-day-label{font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ink-dash-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center}
+@media (max-width:760px){.ink-dash-2col{grid-template-columns:minmax(0,1fr)}}
+.ink-bars{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ink-bars-row{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ink-bars-head{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-bars-name{color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ink-bars-val{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary);font-weight:600}
+.ink-bars-track{height:10px;border-radius:5px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
+.ink-bars-fill{height:100%;border-radius:5px;opacity:.8}
 .ink-rank-name{width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}
 .ink-rank-track{flex:1 1 auto;height:8px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
 .ink-rank-fill{height:100%;border-radius:4px;background:var(--dsw-alias-brand-primary);opacity:.75}
@@ -798,6 +807,51 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Horizontal bars ranking models by throughput (输出 token / 耗时).
+     *
+     * Mirrors the console's second chart beside the pie: the pie answers "who
+     * spent the most", this answers "who answered the fastest".
+     * @param {{items: Array<{model: string, tokensPerSecond: number|null}>}} props - model aggregates.
+     */
+    function ThroughputBars({ items }) {
+      const rows = [...items]
+        .filter((row) => Number.isFinite(row.tokensPerSecond))
+        .sort((a, b) => b.tokensPerSecond - a.tokensPerSecond)
+      const missing = items.filter((row) => !Number.isFinite(row.tokensPerSecond))
+      if (rows.length === 0) {
+        return h('div', { className: 'ink-empty-hint' },
+          '暂无吞吐量样本', missing.length > 0 ? `（${missing.length} 个模型不在抽样范围内）` : '')
+      }
+      const max = Math.max(...rows.map((row) => row.tokensPerSecond))
+      return h('div', { className: 'ink-bars' },
+        ...rows.map((row, index) => h('div', { className: 'ink-bars-row', key: row.model },
+          h('div', { className: 'ink-bars-head' },
+            h('span', {
+              className: 'ink-legend-dot',
+              style: { background: SERIES_COLORS[index % SERIES_COLORS.length], flex: '0 0 auto' },
+            }),
+            h('span', { className: 'ink-bars-name', title: row.model }, row.model),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-bars-val' }, row.tokensPerSecond.toFixed(1)),
+            h('span', null, 'tokens/s'),
+          ),
+          h('div', { className: 'ink-bars-track' },
+            h('div', {
+              className: 'ink-bars-fill',
+              style: {
+                width: Math.max(2, (row.tokensPerSecond / max) * 100) + '%',
+                background: SERIES_COLORS[index % SERIES_COLORS.length],
+              },
+            })),
+        )),
+        missing.length === 0
+          ? null
+          : h('div', { className: 'ink-dash-meta' },
+            `另有 ${missing.length} 个模型不在最近样本内，未计入`),
+      )
+    }
+
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
     function PanelIcon() {
       return h('svg', { width: 16, height: 16, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
@@ -1085,7 +1139,13 @@ window.__ModuleLoader__.load({
                 : (modelStats.data?.models?.length ?? 0) === 0
                   ? h('div', { className: 'ink-empty-hint' }, '暂无数据')
                   : h('div', null,
-                    h(Donut, { items: modelStats.data.models }),
+                    h('div', { className: 'ink-dash-2col' },
+                      h(Donut, { items: modelStats.data.models }),
+                      h('div', null,
+                        h('div', { className: 'ink-dash-meta', style: { marginBottom: '10px' } }, '吞吐量（输出 token / 耗时）'),
+                        h(ThroughputBars, { items: modelStats.data.models }),
+                      ),
+                    ),
                     h('table', { className: 'ink-table', style: { marginTop: '14px' } },
                       h('thead', null, h('tr', null,
                         h('th', null, '模型'),
