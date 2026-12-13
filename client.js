@@ -292,12 +292,14 @@ window.__ModuleLoader__.load({
 
     /** One 5h / 7d window row. */
     function WindowRow({ label, window: win, now }) {
-      if (win === null || win === undefined) {
+      // A window the account does not have reports enabled:false with zeroed
+      // limits — that is "no rate limit here", not "0 of 0 used".
+      if (win === null || win === undefined || win.enabled === false) {
         return h('div', { className: 'ink-win' },
           h('div', { className: 'ink-win-row' },
             h('span', { className: 'ink-win-name' }, label),
             h('span', { className: 'ink-grow' }),
-            h('span', { className: 'ink-win-val' }, '未启用或不可读'),
+            h('span', { className: 'ink-win-val' }, win === null || win === undefined ? '不可读' : '未启用限速'),
           ))
       }
       const percent = percentOf(win.used, win.limit) ?? (Number.isFinite(win.ratio) ? (1 - win.ratio) * 100 : null)
@@ -443,6 +445,7 @@ window.__ModuleLoader__.load({
       }
 
       const credential = state?.credential ?? { configured: false }
+      const windowsEnabled = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
       const balance = state?.balance
       const packages = Array.isArray(state?.packages) ? state.packages : []
       const today = state?.today
@@ -459,8 +462,11 @@ window.__ModuleLoader__.load({
               ? null
               : h('span', { className: 'ink-hero-unit' }, `${packages.length} 个墨点包`),
           ),
-          h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now }),
-          h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now }),
+          windowsEnabled
+            ? h(React.Fragment, null,
+              h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now }),
+              h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now }))
+            : h('div', { className: 'ink-sub', style: { margin: '2px 0 8px' } }, '该账号没有 5 小时 / 7 天限速窗口'),
           h('div', { className: 'ink-grid' },
             h('div', { className: 'ink-cell' },
               h('div', { className: 'ink-cell-label' }, '今日墨点'),
@@ -472,6 +478,17 @@ window.__ModuleLoader__.load({
               h('div', { className: 'ink-cell-label' }, '今日 Token'),
               h('div', { className: 'ink-cell-value' }, fmt(today?.totalTokens ?? null))),
           ),
+          packages.length === 0
+            ? null
+            : h(React.Fragment, null,
+              h('div', { className: 'ink-section' }, '墨点包'),
+              h('div', { className: 'ink-logs' },
+                ...packages.slice(0, 4).map((pkg, index) => h('div', { className: 'ink-log', key: pkg.id ?? index },
+                  h('span', { className: 'ink-log-model', title: pkg.name ?? '' }, pkg.name ?? '墨点包'),
+                  h('span', { className: 'ink-grow' }),
+                  h('span', { className: 'ink-log-credit' }, `${fmt(pkg.remainingCredits)} / ${fmt(pkg.totalCredits)}`),
+                ))))
+          ,
           h('div', { className: 'ink-section' }, '近 7 天墨点'),
           h(WeekBars, { days: state?.days ?? {} }),
           Array.isArray(state?.logs) && state.logs.length > 0

@@ -9,7 +9,7 @@
 - **常驻浮标**：`墨点 1,234 · 5h 32% · 7d 61%`，健康状态用一个点表示（已同步 / 同步失败 / 登录态失效 / 未配置）。
 - **展开面板**：剩余墨点、墨点包数量、5h 与 7d 窗口进度条（含重置倒计时）、今日墨点 / 请求数 / Token、近 7 天柱状图、最近 4 条请求。
 - **本地镜像**：`state.json` 保存余额、窗口、墨点包、每日汇总、最近请求与同步历史；页面只读本地，不直连平台。
-- **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包），启动后补最近 7 天的按日汇总。
+- **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包）。一次 range 查询就带回平台自己的 `daily_usage` 按日序列，所以补历史不需要逐天打接口。
 - **凭据安全**：uaa-token 存在 DSH 凭据库（`ctx.credentials`），不写进配置文件；每次请求重新解析，换 token 立即生效。
 
 ## 安装
@@ -34,7 +34,7 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 | `tokenRef` | `INKSTONE_UAA_TOKEN` | 凭据引用名（同时是环境变量名） |
 | `refreshMs` | `60000` | 余额 / 窗口轮询间隔 |
 | `summaryRefreshMs` | `300000` | 汇总 + 明细轮询间隔 |
-| `backfillDays` | `7` | 启动后补最近几天（6 小时内不重复补） |
+| `historyDays` | `14` | range 查询跨度（7–31 天），决定按日序列有多长 |
 | `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |
 | `timeoutMs` | `12000` | 单请求超时 |
 | `enabled` | `true` | `false` 暂停轮询 |
@@ -45,10 +45,10 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 
 | 接口 | 用途 |
 | --- | --- |
-| `GET /api/tokenplan/v1/credits/balance` | 余额、`active_package_count`、`usage_windows["5h"/"7d"]` |
+| `GET /api/tokenplan/v1/credits/balance` | `available_credits`（即网页「我的墨点」）、`active_package_count`、`usage_windows["5h"/"7d"]` |
 | `GET /api/tokenplan/v1/credits/packages?status=all&page=1&page_size=50` | 墨点包 |
-| `GET /api/tokenplan/v1/usage/summary?start_date&end_date` | 用量汇总（`consumed_credits`、`total_tokens`、`request_count`、各类 token） |
-| `GET /api/tokenplan/v1/usage/logs?...&sort_field=created_at&sort_order=desc&page=1&page_size=20` | 请求明细 |
+| `GET /api/tokenplan/v1/usage/summary?start_date&end_date` | 数字在 `summary` 里（`consumed_credits`、`total_tokens`、`request_count`、各类 token），按日序列在 `daily_usage` 里 |
+| `GET /api/tokenplan/v1/usage/logs?...&page=1&page_size=20` | 请求明细（`deducted_credits`、ISO 格式 `created_at`；**page_size 只能是 20/50/100**） |
 
 **这些是控制台内部接口，没有公开文档，字段可能随前端改版变化。** 插件对每个字段都做了多候选读取和缺省降级：读不到就显示 `—`，不会白屏；`state.debug` 里保留了各接口返回的 key 列表，便于改版后排查。
 
@@ -62,7 +62,8 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 
 ## 已知限制
 
-- 内部接口不受版本承诺；`usage/summary` 的模型分布与趋势序列字段尚未实机确认，面板暂用「按日观测」自建序列。
+- 内部接口不受版本承诺；字段已按 2026-12-13 的真实返回对齐（见上表），改版后靠 `state.debug` 里各接口的 key 列表定位。
+- 「每月免费基础包」的面额：接口给 `total_credits: 10000`，网页表格显示 `10,000,000`，相差 1000 倍；但 `available_credits` 与各包 `remaining_credits` 之和完全自洽，所以以余额为准，这一处差异未确认哪边正确。
 - 页面每 20s 读一次本地镜像；真正的平台轮询在宿主，关掉页面不影响镜像更新。
 - 5h/7d 之外的时间窗口（如平台日后新增）需要在 `WINDOW_KEYS` 里补。
 

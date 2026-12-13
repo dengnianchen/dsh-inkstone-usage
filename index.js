@@ -59,11 +59,8 @@ const MAX_HISTORY = 720
 /** Upper bound on remembered request-log rows. */
 const MAX_LOGS = 60
 
-/** Days of closed-day history pulled once after activation. */
-const DEFAULT_BACKFILL_DAYS = 7
-
-/** How long a completed backfill stays fresh before it runs again. */
-const BACKFILL_TTL_MS = 6 * 60 * 60 * 1000
+/** Days of history requested in the one range summary (fills the day chart). */
+const DEFAULT_HISTORY_DAYS = 14
 
 /** Window keys the platform reports usage for. */
 const WINDOW_KEYS = ['5h', '7d']
@@ -72,7 +69,7 @@ const WINDOW_KEYS = ['5h', '7d']
  * Normalize the loader row's config, filling every default and clamping every
  * number into a sane range.
  * @param {unknown} raw - the row config as written in the patch.
- * @returns {{baseUrl: string, tokenRef: string, refreshMs: number, summaryRefreshMs: number, backfillDays: number, dataDir: string, timeoutMs: number, enabled: boolean}} resolved config.
+ * @returns {{baseUrl: string, tokenRef: string, refreshMs: number, summaryRefreshMs: number, historyDays: number, dataDir: string, timeoutMs: number, enabled: boolean}} resolved config.
  */
 function resolveConfig(raw) {
   const source = raw !== null && typeof raw === 'object' ? raw : {}
@@ -93,7 +90,7 @@ function resolveConfig(raw) {
     tokenRef: text(source.tokenRef) || DEFAULT_TOKEN_REF,
     refreshMs: positive(source.refreshMs, 60000, 10000, 3600000),
     summaryRefreshMs: positive(source.summaryRefreshMs, 300000, 60000, 86400000),
-    backfillDays: positive(source.backfillDays, DEFAULT_BACKFILL_DAYS, 0, 31),
+    historyDays: positive(source.historyDays, DEFAULT_HISTORY_DAYS, 7, 31),
     dataDir: dataDirRaw === '' ? join(dshHome, 'inkstone-usage') : dataDirRaw,
     timeoutMs: positive(source.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 120000),
     enabled: source.enabled !== false,
@@ -141,6 +138,23 @@ function shiftDay(key, delta) {
   return dayKey(date)
 }
 
+/**
+ * Parse an epoch or ISO timestamp into epoch milliseconds.
+ * @param {unknown} value - epoch seconds, epoch milliseconds, or an ISO string.
+ * @returns {number|null} epoch milliseconds, or null when unreadable.
+ */
+function timeOf(...candidates) {
+  for (const value of candidates) {
+    if (typeof value === 'string' && value !== '') {
+      const parsed = Date.parse(value)
+      if (Number.isFinite(parsed)) return parsed
+    }
+    const epoch = num(value)
+    if (epoch !== null && epoch > 0) return epoch > 1e12 ? epoch : epoch * 1000
+  }
+  return null
+}
+
 /** Numbers arrive as numbers, numeric strings, or null. @returns {number|null} finite number or null. */
 function num(value) {
   if (value === null || value === undefined || value === '') return null
@@ -169,7 +183,7 @@ function pickText(...candidates) {
 function listOf(payload) {
   if (Array.isArray(payload)) return payload
   if (payload !== null && typeof payload === 'object') {
-    for (const field of ['items', 'list', 'rows', 'records', 'data']) {
+    for (const field of ['items', 'list', 'rows', 'records', 'packages', 'logs', 'data']) {
       if (Array.isArray(payload[field])) return payload[field]
     }
   }
@@ -198,7 +212,6 @@ function emptyState() {
     logs: [],
     history: [],
     lastSync: null,
-    backfill: null,
     debug: {},
   }
 }
@@ -278,10 +291,12 @@ export function apply(ctx, rawConfig) {
     if (credentials !== undefined) {
       try {
         const info = await credentials.describe(config.tokenRef)
+        // `info.masked` carries a real prefix/suffix slice of the token; it is
+        // deliberately NOT copied into this state, which is written to disk and
+        // served to the browser.
         return {
           configured: info.configured === true,
           ...(info.source === undefined ? {} : { source: info.source }),
-          ...(info.masked === undefined ? {} : { masked: info.masked }),
           writable: info.writable === true,
         }
       } catch {
@@ -386,18 +401,35 @@ export function apply(ctx, rawConfig) {
   /** Normalised summary block from `usage/summary.data`. */
   function summaryOf(raw, startDate, endDate) {
     const source = raw !== null && typeof raw === 'object' ? raw : {}
+    // The platform nests the totals one level down and returns the per-day
+    // series beside them:
+    //   { sso_uid, model, start_date, end_date, data_updated_at,
+    //     summary: {...}, daily_usage: [...] }
+    const totals = source.summary !== null && typeof source.summary === 'object' ? source.summary : source
+    const daily = Array.isArray(source.daily_usage) ? source.daily_usage : []
     return {
       startDate,
       endDate,
-      consumedCredits: pickNum(source.consumed_credits, source.credits),
-      totalTokens: pickNum(source.total_tokens),
-      requestCount: pickNum(source.request_count, source.requests),
+      consumedCredits: pickNum(totals.consumed_credits, totals.credits),
+      totalTokens: pickNum(totals.total_tokens),
+      requestCount: pickNum(totals.request_count, totals.requests),
       breakdown: {
-        inputCached: pickNum(source.input_cached_tokens),
-        inputUncached: pickNum(source.input_uncached_tokens),
-        cacheWrite: pickNum(source.cache_write_tokens, source.cache_write_5m_tokens),
-        output: pickNum(source.output_tokens),
+        inputCached: pickNum(totals.input_cached_tokens),
+        inputUncached: pickNum(totals.input_uncached_tokens),
+        cacheWrite: pickNum(totals.cache_write_tokens),
+        output: pickNum(totals.output_tokens),
       },
+      daily: daily
+        .map((row) => {
+          const item = row !== null && typeof row === 'object' ? row : {}
+          return {
+            date: pickText(item.date),
+            consumedCredits: pickNum(item.consumed_credits),
+            totalTokens: pickNum(item.total_tokens),
+            requestCount: pickNum(item.request_count),
+          }
+        })
+        .filter((row) => row.date !== null),
       keys: keysOf(source),
     }
   }
@@ -405,16 +437,26 @@ export function apply(ctx, rawConfig) {
   /** Normalised request-log row. */
   function logOf(raw) {
     const source = raw !== null && typeof raw === 'object' ? raw : {}
-    const createdRaw = pickNum(source.created_at, source.createdAt)
-    const createdAt = createdRaw === null ? null : createdRaw > 1e12 ? createdRaw : createdRaw * 1000
+    // `created_at` arrives as an ISO string ("2026-12-13T12:29:20+08:00");
+    // older shapes may use epoch seconds or milliseconds.
+    const createdRaw = source.created_at ?? source.createdAt
+    let createdAt = null
+    if (typeof createdRaw === 'string' && createdRaw !== '') {
+      const parsed = Date.parse(createdRaw)
+      createdAt = Number.isFinite(parsed) ? parsed : null
+    } else {
+      const epoch = num(createdRaw)
+      if (epoch !== null) createdAt = epoch > 1e12 ? epoch : epoch * 1000
+    }
     return {
       id: pickText(source.request_id, source.id, source.log_id),
       createdAt,
       model: pickText(source.model, source.model_name),
-      consumedCredits: pickNum(source.consumed_credits, source.credits, source.quota),
+      consumedCredits: pickNum(source.deducted_credits, source.consumed_credits, source.credits, source.quota),
       totalTokens: pickNum(source.total_tokens),
       status: pickText(source.status),
       stream: source.stream === true || source.is_stream === true,
+      durationMs: pickNum(source.duration_ms),
     }
   }
 
@@ -437,13 +479,18 @@ export function apply(ctx, rawConfig) {
     }
     state.balance = {
       at: Date.now(),
-      remainingCredits: pickNum(
-        source.remaining_credits,
-        source.balance,
-        source.credits,
-        // Fall back to summing the packages' remaining credits.
-        ...state.packages.map((pkg) => pkg.remainingCredits),
-      ),
+      // `available_credits` is a numeric string and is what the console shows
+      // as 我的墨点. Never fall back to summing packages: a stale package list
+      // would silently become a wrong balance.
+      remainingCredits: pickNum(source.available_credits, source.remaining_credits, source.balance),
+      calculatedAt: (() => {
+        const raw = source.calculated_at
+        if (typeof raw === 'string' && raw !== '') {
+          const parsed = Date.parse(raw)
+          return Number.isFinite(parsed) ? parsed : null
+        }
+        return pickNum(raw)
+      })(),
       totalCredits: pickNum(source.total_credits),
       activePackageCount: pickNum(source.active_package_count),
       keys: keysOf(source),
@@ -470,12 +517,13 @@ export function apply(ctx, rawConfig) {
       const source = raw !== null && typeof raw === 'object' ? raw : {}
       return {
         id: pickText(source.pkg_id, source.id, source.code),
-        name: pickText(source.name, source.title, source.pkg_name),
+        name: pickText(source.remark, source.income_expense_type_name, source.name, source.title),
         remainingCredits: pickNum(source.remaining_credits),
         totalCredits: pickNum(source.total_credits),
         status: pickText(source.status),
         cycleType: pickText(source.cycle_type),
-        cycleEnd: pickNum(source.current_cycle?.end_at, source.expired_at),
+        cycleEnd: timeOf(source.current_cycle?.end_at, source.expire_at),
+        issuedAt: timeOf(source.issued_at),
       }
     })
     if (rows.length > 0) state.packages = rows
@@ -501,6 +549,37 @@ export function apply(ctx, rawConfig) {
       }
     } else {
       state.range = summary
+      // `daily_usage` is the platform's own per-day series for this window, so
+      // one request keeps the whole chart in sync with the account.
+      const seen = new Set()
+      for (const row of summary.daily) {
+        seen.add(row.date)
+        state.days[row.date] = {
+          date: row.date,
+          consumedCredits: row.consumedCredits,
+          totalTokens: row.totalTokens,
+          requestCount: row.requestCount,
+          observedAt: Date.now(),
+          source: 'remote',
+        }
+      }
+      // Days inside the window that the platform left out had no usage at all;
+      // leaving an older observation there would inflate the chart.
+      for (let day = summary.startDate; day <= summary.endDate; day = shiftDay(day, 1)) {
+        if (seen.has(day)) continue
+        state.days[day] = {
+          date: day,
+          consumedCredits: 0,
+          totalTokens: 0,
+          requestCount: 0,
+          observedAt: Date.now(),
+          source: 'remote',
+        }
+      }
+      const oldest = shiftDay(dayKey(), -Math.max(config.historyDays, 7) - 1)
+      for (const date of Object.keys(state.days)) {
+        if (date < oldest) delete state.days[date]
+      }
     }
     report[slot] = 'ok'
   }
@@ -514,17 +593,15 @@ export function apply(ctx, rawConfig) {
       page: 1,
       page_size: 20,
     })
-    const rows = listOf(data).map(logOf).filter((row) => row.id !== null || row.createdAt !== null)
-    if (rows.length >= 0 && listOf(data).length > 0) {
-      /** Re-merge by id so a page refresh cannot duplicate rows. */
-      const merged = new Map()
-      for (const row of [...rows, ...state.logs]) {
-        const key = row.id ?? `${row.createdAt}:${row.model}`
-        if (!merged.has(key)) merged.set(key, row)
-      }
-      state.logs = [...merged.values()]
+    const raw = listOf(data)
+    const rows = raw.map(logOf).filter((row) => row.id !== null || row.createdAt !== null)
+    // The first page IS the newest N requests, so it replaces the list: keeping
+    // old rows around would let a stale entry survive a shape change forever.
+    if (rows.length > 0) {
+      state.logs = rows
         .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
         .slice(0, MAX_LOGS)
+      state.logsTotal = pickNum(data?.total) ?? null
     }
     report.logs = 'ok'
   }
@@ -533,46 +610,9 @@ export function apply(ctx, rawConfig) {
    * Pull the last few closed days once, so the local series is complete on a
    * fresh install rather than starting at today.
    */
-  async function backfill(token, report) {
-    const today = dayKey()
-    const fresh = state.backfill !== null && Date.now() - state.backfill.at < BACKFILL_TTL_MS
-    if (config.backfillDays === 0 || fresh) return
-    let filled = 0
-    for (let index = config.backfillDays; index >= 1; index -= 1) {
-      const date = shiftDay(today, -index)
-      try {
-        const data = await apiGet(token, '/api/tokenplan/v1/usage/summary', { start_date: date, end_date: date })
-        const summary = summaryOf(data, date, date)
-        state.days[date] = {
-          date,
-          consumedCredits: summary.consumedCredits,
-          totalTokens: summary.totalTokens,
-          requestCount: summary.requestCount,
-          observedAt: Date.now(),
-          source: 'backfill',
-        }
-        filled += 1
-      } catch (error) {
-        // A short history window is not worth failing the whole sync over.
-        report.backfill = error instanceof InkstoneError ? error.kind : 'error'
-        break
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
-    if (filled > 0) {
-      state.backfill = { at: Date.now(), days: filled }
-      report.backfill = 'ok'
-    }
-    // Drop days that fell out of the retention window.
-    const oldest = shiftDay(today, -Math.max(config.backfillDays, 7) - 1)
-    for (const date of Object.keys(state.days)) {
-      if (date < oldest) delete state.days[date]
-    }
-  }
-
   /**
    * One full synchronisation. Concurrent callers share the running attempt.
-   * @param {{full?: boolean}} [options] - `full` also refreshes summary/logs/backfill.
+   * @param {{full?: boolean}} [options] - `full` also refreshes summary and request logs.
    * @returns {Promise<object>} the state after merging.
    */
   function synchronize(options = {}) {
@@ -616,18 +656,17 @@ export function apply(ctx, rawConfig) {
           failure ??= error
         }
         try {
-          await syncSummary(token, shiftDay(today, -6), today, report, 'range')
+          await syncSummary(token, shiftDay(today, -(config.historyDays - 1)), today, report, 'range')
         } catch (error) {
           report.range = error instanceof InkstoneError ? error.kind : 'error'
           failure ??= error
         }
         try {
-          await syncLogs(token, shiftDay(today, -6), today, report)
+          await syncLogs(token, shiftDay(today, -1), today, report)
         } catch (error) {
           report.logs = error instanceof InkstoneError ? error.kind : 'error'
           failure ??= error
         }
-        await backfill(token, report)
       }
       const ok = failure === null
       state.lastSync = {
@@ -706,7 +745,7 @@ export function apply(ctx, rawConfig) {
               baseUrl: config.baseUrl,
               refreshMs: config.refreshMs,
               summaryRefreshMs: config.summaryRefreshMs,
-              backfillDays: config.backfillDays,
+              historyDays: config.historyDays,
               enabled: config.enabled,
               tokenRef: config.tokenRef,
             },

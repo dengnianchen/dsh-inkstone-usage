@@ -12,8 +12,8 @@
 #   refreshMs          balance / window poll interval, 10s–1h; default: 60000
 #   summaryRefreshMs   full poll (summary + logs + packages), 1min–24h;
 #                      default: 300000
-#   backfillDays       closed days pulled once per 6h to seed the local series,
-#                      0–31; default: 7
+#   historyDays        span of the one range summary that fills the day series,
+#                      7–31; default: 14
 #   dataDir            directory holding state.json;
 #                      default: "<DSH_HOME>/inkstone-usage"
 #   timeoutMs          per-request timeout, 1s–2min; default: 12000
