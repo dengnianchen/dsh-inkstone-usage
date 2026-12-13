@@ -654,19 +654,30 @@ window.__ModuleLoader__.load({
         ))
       }
 
+      // 标签太密时隔几个画一个；日界与最后一个一定画。小时桶跨天时，日界那
+      // 一格改显示日期，否则「20 时」会在同一张图里出现两次。
+      const hourly = data.hourly === true
+      const dayStarts = new Set(data.dayStarts ?? [])
+      const dayLabels = data.dayLabels ?? []
       const labelEvery = Math.max(1, Math.ceil(dates.length / 8))
       const chosen = new Set()
       for (let index = 0; index < dates.length; index += labelEvery) chosen.add(index)
+      for (const index of dayStarts) chosen.add(index)
       const last = dates.length - 1
       chosen.add(last)
       for (const index of [...chosen]) {
-        if (index !== last && last - index < labelEvery) chosen.delete(index)
+        if (index !== last && last - index < labelEvery && !dayStarts.has(index)) chosen.delete(index)
+      }
+      const labelOf = (index) => {
+        if (!hourly) return dates[index].slice(5)
+        if (dayStarts.has(index)) return (dayLabels[index] ?? '').slice(5)
+        return dates[index] + '时'
       }
       const xLabels = dates.map((date, index) => (chosen.has(index)
         ? h('text', {
-          key: `x${date}`, x: x(index), y: H - 8, 'text-anchor': 'middle',
+          key: `x${index}-${date}`, x: x(index), y: H - 8, 'text-anchor': 'middle',
           'font-size': 10, fill: 'currentColor', opacity: 0.6,
-        }, dates.length <= 24 && date.length === 2 ? date + '时' : date.slice(5))
+        }, labelOf(index))
         : null))
 
       // 累计高度：第 i 层画在 cum[i] 与 cum[i+1] 之间
@@ -870,7 +881,7 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
 
-      const key = `${query.page}|${query.pageSize}|${query.model ?? ''}|${query.status ?? ''}|${query.days ?? ''}|${query.reload ?? 0}`
+      const key = `${query.page}|${query.pageSize}|${query.model ?? ''}|${query.status ?? ''}|${query.span ?? ''}|${query.reload ?? 0}`
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
@@ -880,7 +891,7 @@ window.__ModuleLoader__.load({
         })
         if (query.model) params.set('model', query.model)
         if (query.status) params.set('status', query.status)
-        if (query.days) params.set('days', String(query.days))
+        if (query.span) params.set('span', String(query.span))
         getJson('/logs?' + params.toString())
           .then((body) => {
             if (disposed) return
@@ -901,7 +912,7 @@ window.__ModuleLoader__.load({
     }
 
     /** One range of the per-model timeline. */
-    function useSeries(days, reload) {
+    function useSeries(span, reload) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -909,7 +920,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/series?days=${days}`)
+        getJson(`/series?span=${span}`)
           .then((body) => {
             if (disposed) return
             setData(body?.series ?? null)
@@ -923,13 +934,13 @@ window.__ModuleLoader__.load({
             if (!disposed) setLoading(false)
           })
         return () => { disposed = true }
-      }, [days, reload])
+      }, [span, reload])
 
       return { data, loading, error }
     }
 
     /** Per-model aggregates for the same span. */
-    function useModelStats(days, reload) {
+    function useModelStats(span, reload) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -937,7 +948,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/models?days=${days}`)
+        getJson(`/models?span=${span}`)
           .then((body) => {
             if (disposed) return
             setData(body?.stats ?? null)
@@ -951,7 +962,7 @@ window.__ModuleLoader__.load({
             if (!disposed) setLoading(false)
           })
         return () => { disposed = true }
-      }, [days, reload])
+      }, [span, reload])
 
       return { data, loading, error }
     }
@@ -964,7 +975,7 @@ window.__ModuleLoader__.load({
       const health = healthOf(snapshot)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
-      const [days, setDays] = React.useState(14)
+      const [span, setSpan] = React.useState('14d')
       const [reload, setReload] = React.useState(0)
       const [page, setPage] = React.useState(1)
       const [pageSize] = React.useState(20)
@@ -981,9 +992,9 @@ window.__ModuleLoader__.load({
 
       // The day chart is local (already mirrored); the model timeline and the
       // log table are server-side reads, so they follow the chosen span/filter.
-      const timeline = useSeries(days, reload)
-      const modelStats = useModelStats(days, reload)
-      const logs = useLogs({ page, pageSize, model, status, days, reload })
+      const timeline = useSeries(span, reload)
+      const modelStats = useModelStats(span, reload)
+      const logs = useLogs({ page, pageSize, model, status, span, reload })
 
       const todayKey = dayKey()
       const trendDays = []
@@ -1109,12 +1120,15 @@ window.__ModuleLoader__.load({
 
           h('div', { className: 'ink-dash-section' },
             h('div', { className: 'ink-toolbar' },
-              h('div', { className: 'ink-dash-h' }, days === 1 ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
+              h('div', { className: 'ink-dash-h' }, timeline.data?.hourly === true ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
-                ...[[1, '今天'], [7, '7 天'], [14, '14 天'], [30, '30 天']].map(([span, label]) => h('button', {
-                  key: span, type: 'button', 'data-on': days === span,
-                  onClick: () => { setDays(span); setPage(1) },
+                ...[
+                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                ].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': span === value,
+                  onClick: () => { setSpan(value); setPage(1) },
                 }, label))),
             ),
             timeline.loading
@@ -1128,7 +1142,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-dash-h' }, '模型用量分布',
               h('span', { className: 'ink-dash-hint' },
                 modelStats.data
-                  ? (days === 1 ? '今天' : '近 ' + days + ' 天')
+                  ? (modelStats.data.spanLabel ?? '')
                     + (modelStats.data.sampleCount > 0
                       ? ' · 耗时基于窗口内 ' + modelStats.data.sampleCount + ' 条请求'
                       : '')
@@ -1237,7 +1251,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, '用量明细',
                 h('span', { className: 'ink-dash-hint' },
-                  (days === 1 ? '今天' : '近 ' + days + ' 天') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
+                  (logs.data?.spanLabel ?? '') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
               h('span', { className: 'ink-grow' }),
               h('select', {
                 className: 'ink-sel', value: model,
