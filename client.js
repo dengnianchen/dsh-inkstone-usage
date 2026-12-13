@@ -848,7 +848,7 @@ window.__ModuleLoader__.load({
         missing.length === 0
           ? null
           : h('div', { className: 'ink-dash-meta' },
-            `另有 ${missing.length} 个模型不在最近样本内，未计入`),
+            `另有 ${missing.length} 个模型没有可用的耗时数据（窗口内无计时记录）`),
       )
     }
 
@@ -909,7 +909,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/series?days=${days}&force=${reload}`)
+        getJson(`/series?days=${days}`)
           .then((body) => {
             if (disposed) return
             setData(body?.series ?? null)
@@ -937,7 +937,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/models?days=${days}&force=${reload}`)
+        getJson(`/models?days=${days}`)
           .then((body) => {
             if (disposed) return
             setData(body?.stats ?? null)
@@ -1128,9 +1128,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-dash-h' }, '模型用量分布',
               h('span', { className: 'ink-dash-hint' },
                 modelStats.data
-                  ? (days === 1 ? '今天' : '近 ' + days + ' 天') + (modelStats.data.sampleCount > 0
-                    ? ' · 耗时基于最近 ' + modelStats.data.sampleCount + ' 条请求'
-                    : '')
+                  ? (days === 1 ? '今天' : '近 ' + days + ' 天')
+                    + (modelStats.data.sampleCount > 0
+                      ? ' · 耗时基于窗口内 ' + modelStats.data.sampleCount + ' 条请求'
+                      : '')
+                    + (modelStats.data.truncated === true ? '（条数超出上限，仅统计部分）' : '')
                   : '')),
             modelStats.loading
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')
@@ -1149,7 +1151,7 @@ window.__ModuleLoader__.load({
                     h('table', { className: 'ink-table', style: { marginTop: '14px' } },
                       h('thead', null, h('tr', null,
                         h('th', null, '模型'),
-                        h('th', { style: { textAlign: 'right' } }, '请求数'),
+                        h('th', { style: { textAlign: 'right' }, title: '按平台汇总口径统计，只含成功请求' }, '请求数'),
                         h('th', { style: { textAlign: 'right' } }, '输入 Token'),
                         h('th', { style: { textAlign: 'right' } }, '输出 Token'),
                         h('th', { style: { textAlign: 'right' } }, '墨点'),
@@ -1169,7 +1171,10 @@ window.__ModuleLoader__.load({
                                 },
                               }),
                               row.model),
-                            h('td', { className: 'ink-num' }, fmt(row.requestCount)),
+                            h('td', {
+                              className: 'ink-num',
+                              title: `平台汇总口径：成功 ${row.requestCount ?? 0} 条；窗口内共 ${row.sampleCount} 条记录（其余为失败请求）`,
+                            }, fmt(row.requestCount)),
                             h('td', { className: 'ink-num' }, fmt(row.inputTokens)),
                             h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
                             h('td', { className: 'ink-num' }, fmt(row.credits)),

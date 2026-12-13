@@ -148,17 +148,16 @@ export function apply(ctx, rawConfig) {
         }
         // Dashboard reads that must not be precomputed: the day span and the
         // log filters are chosen by whoever is looking at the page.
+        // Dashboard reads hit the local mirror only; `synchronize()` owns the network.
         if (action === 'series' && (req.method === 'GET' || req.method === 'HEAD')) {
           const days = Number(url.searchParams.get('days') ?? config.historyDays)
-          const force = url.searchParams.get('force') === '1'
-          const series = await engine.fetchSeries(days, { force })
+          const series = await engine.fetchSeries(days)
           sendJson(res, 200, { ok: true, series })
           return
         }
         if (action === 'models' && (req.method === 'GET' || req.method === 'HEAD')) {
           const days = Number(url.searchParams.get('days') ?? config.historyDays)
-          const force = url.searchParams.get('force') === '1'
-          const stats = await engine.fetchModelStats(days, { force })
+          const stats = await engine.fetchModelStats(days)
           sendJson(res, 200, { ok: true, stats })
           return
         }
