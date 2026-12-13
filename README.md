@@ -26,7 +26,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.4
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.5
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -45,7 +45,7 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 | `tokenRef` | `INKSTONE_UAA_TOKEN` | 凭据引用名（同时是环境变量名） |
 | `refreshMs` | `60000` | 余额 / 窗口轮询间隔 |
 | `summaryRefreshMs` | `300000` | 汇总 + 明细轮询间隔 |
-| `historyDays` | `14` | range 查询跨度（7–31 天），决定按日序列有多长 |
+| `historyDays` | `14` | 看板默认时间跨度与 summary 区间（7–31 天）；**不影响本地记录留存** |
 | `schedule` | `host` | `host` 宿主自轮询；`cron` 交给系统 cron（见下） |
 | `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |
 | `timeoutMs` | `12000` | 单请求超时 |
@@ -66,9 +66,13 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
                     趋势 · 模型分布 · 明细分页 · 筛选 · 同步历史
 ```
 
-请求记录用增量策略填库：首次全量翻完窗口（本机 14 天 = 18 页 ≈ 5 秒），之后从第 1 页往下翻、**遇到整页都是已知 `request_id` 就停**，所以 5 分钟一次的 cron 通常只翻 1 页（≈0.6 秒）。保留期跟随 `historyDays`，写入用 tmp + rename，宿主与 cron 同时写最坏只丢一次增量，下次同步补回。
+**本地记录无保留期上限**——和原工具一样，同步下来的请求记录会一直留着。平台只保留几天，`logs.jsonl` 才是长期账本。
 
-以本机 14 天、1702 条记录为例：`logs.jsonl` 约 500 KB，看板各类查询 0–2 ms。
+填库是增量的：首次运行把平台还能查到的全部翻完（本机 18 页 ≈ 6 秒），之后从第 1 页往下翻、**遇到整页都是已知 `request_id` 就停**，所以 5 分钟一次的 cron 通常只翻 1 页（≈0.6 秒）。
+
+写入方式是**追加**而非重写：一次同步只把新增记录 append 到文件末尾，稳态开销是几百字节而不是整个语料库。平台修正过的记录（同一 `request_id` 状态从 FAILED 变 SUCCEEDED）会再写一遍，当重复行累积到一定量时自动 `compact()` 重写一次去重。
+
+以本机 14 天、1702 条记录为例：`logs.jsonl` 约 500 KB，看板各类查询 0–2 ms。按每月约 3.5 万条估算，一年约 25 MB；启动时全量载入内存约需 1–2 秒（一次性）。
 
 ## 定时同步（cron）
 
@@ -120,12 +124,14 @@ crontab -e
 - 内部接口不受版本承诺；字段已按 2026-12-13 的真实返回对齐（见上表），改版后靠 `state.debug` 里各接口的 key 列表定位。
 - 页面每 20s 读一次本地镜像；真正的平台轮询在宿主，关掉页面不影响镜像更新。
 - 平台只提供**日粒度**（`granularity` 之类参数会被忽略），也没有小时级序列，所以趋势图最细到天。
-- 平台保留的请求历史有限（本机实测约 4 天），更早的记录靠本地 `logs.jsonl` 累积；删除该文件即回到"只有平台还能查到的部分"。
+- 平台保留的请求历史有限（本机实测约 4 天）；更早的记录只存在于本地 `logs.jsonl`，删除该文件即永久丢失那部分（这是本地账本而非缓存）。
+- 本地记录不设上限，因此 `logs.jsonl` 会随使用时长增长；全量载入内存，一年量级约 25 MB / 1–2 秒载入。
 - `summary.request_count` 是**成功请求**口径，而 `logs.jsonl` 含失败请求；模型表的「请求数」用前者，耗时与 Tokens/s 用窗口内全部记录，悬停可看两者的差值。
 - 5h/7d 之外的时间窗口（如平台日后新增）需要在 `WINDOW_KEYS` 里补。
 
 ## 变更
 
+- `0.1.0-alpha.5` — 本地请求记录不再有保留期上限（对齐原工具）；写入改为增量 append + 自动 compact，同步窗口改为"追到平台最早一条"，不再受 `historyDays` 限制。
 - `0.1.0-alpha.4` — 看板改为纯本地读：新增 `logs.jsonl` 请求记录库，同步时增量落库，趋势/模型分布/明细分页筛选全部查本地（3.7s → 1–2ms），token 失效不再影响查看历史。
 - `0.1.0-alpha.3` — 模型用量分布补上右侧吞吐量横条图（与原工具的双图布局一致）。
 - `0.1.0-alpha.2` — 看板对齐原工具：堆叠面积趋势图、今天（小时）/7/14/30 天切换、模型用量分布环形图与统计表、明细表补充输入/输出/缓存 Token 列、同步历史。
