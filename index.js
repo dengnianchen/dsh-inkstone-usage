@@ -155,6 +155,13 @@ export function apply(ctx, rawConfig) {
           sendJson(res, 200, { ok: true, series })
           return
         }
+        if (action === 'models' && (req.method === 'GET' || req.method === 'HEAD')) {
+          const days = Number(url.searchParams.get('days') ?? config.historyDays)
+          const force = url.searchParams.get('force') === '1'
+          const stats = await engine.fetchModelStats(days, { force })
+          sendJson(res, 200, { ok: true, stats })
+          return
+        }
         if (action === 'logs' && (req.method === 'GET' || req.method === 'HEAD')) {
           const logs = await engine.fetchLogs({
             page: url.searchParams.get('page') ?? undefined,
