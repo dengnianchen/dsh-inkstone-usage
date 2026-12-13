@@ -7,7 +7,12 @@
 ## 功能
 
 - **常驻浮标**：`墨点 1,234 · 5h 32% · 7d 61%`，健康状态用一个点表示（已同步 / 同步失败 / 登录态失效 / 未配置）。
-- **全局看板**：左侧栏「全局面板」里的**墨点用量**入口，打开是整页看板——剩余/今日四张卡、限速窗口、墨点包表、近 14 天柱状图、模型分布、最近 20 条请求。
+- **全局看板**：左侧栏「全局面板」里的**墨点用量**入口，打开是整页看板：
+  - 剩余 / 今日墨点 / 今日请求 / 今日 Token 四张指标卡；
+  - **模型墨点趋势**折线图，支持 7 / 14 / 30 天切换，按模型分多条曲线；
+  - 限速窗口（无窗口的账号直接说明）、墨点包表；
+  - **用量明细**表：按模型、状态筛选，分页（每页 20 条），时间窗口跟随上面的天数切换；
+  - **同步历史**：最近 8 次同步的时间、耗时、全量/增量、各接口结果。
 - **展开面板**：剩余墨点、墨点包数量、5h 与 7d 窗口进度条（含重置倒计时）、今日墨点 / 请求数 / Token、近 7 天柱状图、最近 4 条请求。
 - **本地镜像**：`state.json` 保存余额、窗口、墨点包、每日汇总、最近请求与同步历史；页面只读本地，不直连平台。
 - **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包）。一次 range 查询就带回平台自己的 `daily_usage` 按日序列，所以补历史不需要逐天打接口。
@@ -71,7 +76,9 @@ crontab -e
 | `GET /api/tokenplan/v1/credits/balance` | `available_credits`（即网页「我的墨点」）、`active_package_count`、`usage_windows["5h"/"7d"]` |
 | `GET /api/tokenplan/v1/credits/packages?status=all&page=1&page_size=50` | 墨点包 |
 | `GET /api/tokenplan/v1/usage/summary?start_date&end_date` | 数字在 `summary` 里（`consumed_credits`、`total_tokens`、`request_count`、各类 token），按日序列在 `daily_usage` 里 |
-| `GET /api/tokenplan/v1/usage/logs?...&page=1&page_size=20` | 请求明细（`deducted_credits`、ISO 格式 `created_at`；**page_size 只能是 20/50/100**） |
+| `GET /api/tokenplan/v1/usage/logs?...&page=1&page_size=20` | 请求明细（`deducted_credits`、ISO 格式 `created_at`；**page_size 只能是 20/50/100**），支持 `model` / `status` / `start_date` / `end_date` 筛选与分页 |
+
+`usage/summary` 还支持 `model=<名称>` 过滤：按模型的时间序列就是「先取一次不带 model 的 `model_credit_rank` 得到模型列表，再对每个模型各查一次」。
 
 **这些是控制台内部接口，没有公开文档，字段可能随前端改版变化。** 插件对每个字段都做了多候选读取和缺省降级：读不到就显示 `—`，不会白屏；`state.debug` 里保留了各接口返回的 key 列表，便于改版后排查。
 
@@ -87,6 +94,8 @@ crontab -e
 
 - 内部接口不受版本承诺；字段已按 2026-12-13 的真实返回对齐（见上表），改版后靠 `state.debug` 里各接口的 key 列表定位。
 - 页面每 20s 读一次本地镜像；真正的平台轮询在宿主，关掉页面不影响镜像更新。
+- 平台只提供**日粒度**（`granularity` 之类参数会被忽略），也没有小时级序列，所以趋势图最细到天。
+- 平台保留的请求历史有限（本机实测约 4 天），更早的按日数据靠本地镜像累积。
 - 5h/7d 之外的时间窗口（如平台日后新增）需要在 `WINDOW_KEYS` 里补。
 
 ## 变更

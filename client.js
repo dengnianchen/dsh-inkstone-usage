@@ -311,6 +311,23 @@ window.__ModuleLoader__.load({
 .ink-rank-fill{height:100%;border-radius:4px;background:var(--dsw-alias-brand-primary);opacity:.75}
 .ink-rank-val{width:96px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}
 .ink-status-ok{color:var(--dsw-alias-state-success-primary)}
+.ink-line-wrap{position:relative;width:100%;overflow:hidden}
+.ink-line-svg{display:block;width:100%;height:auto}
+.ink-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-legend-item{display:inline-flex;align-items:center;gap:5px}
+.ink-legend-dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+.ink-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ink-seg{display:inline-flex;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;overflow:hidden}
+.ink-seg button{padding:4px 11px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;cursor:pointer}
+.ink-seg button+button{border-left:.5px solid var(--dsw-alias-border-l1)}
+.ink-seg button:hover{background:var(--dsw-alias-bg-layer-2)}
+.ink-seg button[data-on=true]{background:var(--dsw-alias-brand-primary);color:#fff}
+.ink-sel{padding:4px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
+.ink-pager{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-synclog{display:flex;flex-direction:column;gap:2px;font-size:11.5px}
+.ink-syncrow{display:flex;align-items:baseline;gap:10px;padding:3px 0;border-bottom:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary)}
+.ink-syncrow:last-child{border-bottom:none}
+.ink-empty-hint{font-size:11.5px;color:var(--dsw-alias-label-secondary);padding:12px 0}
 .ink-status-bad{color:var(--dsw-alias-state-error-primary)}
 `
 
@@ -574,6 +591,111 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Series palette: readable on both themes, no theme token needed. */
+    const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
+
+    /**
+     * Multi-series line chart drawn as plain SVG.
+     * @param {{dates: string[], series: Array<{model: string, values: number[]}>, total: number}} data - timeline.
+     */
+    function LineChart({ data }) {
+      const dates = data.dates ?? []
+      const series = data.series ?? []
+      if (dates.length === 0 || series.length === 0) {
+        return h('div', { className: 'ink-empty-hint' }, '所选时间段没有用量数据')
+      }
+      const W = 720
+      const H = 220
+      const PAD = { left: 46, right: 12, top: 12, bottom: 26 }
+      const innerW = W - PAD.left - PAD.right
+      const innerH = H - PAD.top - PAD.bottom
+
+      const max = Math.max(1, ...series.flatMap((row) => row.values))
+      // 1/2/5 刻度，避免 3333.33 这种 label
+      const step = (() => {
+        const raw = max / 4
+        const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, raw)))
+        const unit = raw / magnitude
+        const pick = unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10
+        return pick * magnitude
+      })()
+      const top = Math.max(step, Math.ceil(max / step) * step)
+      const x = (index) => PAD.left + (dates.length === 1 ? innerW / 2 : (index / (dates.length - 1)) * innerW)
+      const y = (value) => PAD.top + innerH - (value / top) * innerH
+
+      const gridLines = []
+      for (let value = 0; value <= top + 1e-9; value += step) {
+        gridLines.push(h('g', { key: `g${value}` },
+          h('line', {
+            x1: PAD.left, x2: W - PAD.right, y1: y(value), y2: y(value),
+            stroke: 'currentColor', 'stroke-width': 1, opacity: value === 0 ? 0.32 : 0.12,
+          }),
+          h('text', {
+            x: PAD.left - 8, y: y(value) + 3.5, 'text-anchor': 'end',
+            'font-size': 10, fill: 'currentColor', opacity: 0.6,
+          }, fmt(value)),
+        ))
+      }
+
+      // 标签太密时隔几个画一个；最后一个一定要画，若会和前一个挤在一起就把前一个省掉
+      const labelEvery = Math.max(1, Math.ceil(dates.length / 8))
+      const chosen = new Set()
+      for (let index = 0; index < dates.length; index += labelEvery) chosen.add(index)
+      const last = dates.length - 1
+      chosen.add(last)
+      for (const index of [...chosen]) {
+        if (index !== last && last - index < labelEvery) chosen.delete(index)
+      }
+      const xLabels = dates.map((date, index) => (chosen.has(index)
+        ? h('text', {
+          key: `x${date}`, x: x(index), y: H - 8, 'text-anchor': 'middle',
+          'font-size': 10, fill: 'currentColor', opacity: 0.6,
+        }, date.slice(5))
+        : null))
+
+      const paths = series.map((row, index) => {
+        const color = SERIES_COLORS[index % SERIES_COLORS.length]
+        const d = row.values.map((value, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
+        return h('g', { key: row.model },
+          h('path', {
+            d, fill: 'none', stroke: color, 'stroke-width': 2,
+            'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+            'vector-effect': 'non-scaling-stroke',
+          }),
+          ...row.values.map((value, i) => h('circle', {
+            key: i, cx: x(i), cy: y(value), r: 2.6, fill: color,
+            'vector-effect': 'non-scaling-stroke',
+          }, h('title', null, `${row.model} · ${dates[i]} · ${fmt(value)} 墨点`))),
+        )
+      })
+
+      return h('div', null,
+        h('div', { className: 'ink-line-wrap' },
+          h('svg', {
+            className: 'ink-line-svg', viewBox: `0 0 ${W} ${H}`,
+            role: 'img', 'aria-label': '模型墨点用量趋势',
+            style: { color: 'var(--dsw-alias-label-secondary)' },
+          },
+            ...gridLines,
+            ...paths,
+            ...xLabels,
+          )),
+        h('div', { className: 'ink-legend' },
+          ...series.map((row, index) => h('span', { className: 'ink-legend-item', key: row.model },
+            h('span', {
+              className: 'ink-legend-dot',
+              style: { background: SERIES_COLORS[index % SERIES_COLORS.length] },
+            }),
+            row.model,
+          )),
+          data.restCount > 0
+            ? h('span', { className: 'ink-legend-item' },
+              `另有 ${data.restCount} 个模型合计 ${fmt(data.restCredits)} 墨点`)
+            : null,
+        ),
+      )
+    }
+
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
     function PanelIcon() {
       return h('svg', { width: 16, height: 16, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
@@ -586,6 +708,70 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** One page of request logs, refetched whenever the filter or page changes. */
+    function useLogs(query) {
+      const [data, setData] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+
+      const key = `${query.page}|${query.pageSize}|${query.model ?? ''}|${query.status ?? ''}|${query.days ?? ''}|${query.reload ?? 0}`
+      React.useEffect(() => {
+        let disposed = false
+        setLoading(true)
+        const params = new URLSearchParams({
+          page: String(query.page),
+          pageSize: String(query.pageSize),
+        })
+        if (query.model) params.set('model', query.model)
+        if (query.status) params.set('status', query.status)
+        if (query.days) params.set('days', String(query.days))
+        getJson('/logs?' + params.toString())
+          .then((body) => {
+            if (disposed) return
+            setData(body?.logs ?? null)
+            setError(null)
+          })
+          .catch((problem) => {
+            if (disposed) return
+            setError(problem instanceof Error ? problem.message : String(problem))
+          })
+          .finally(() => {
+            if (!disposed) setLoading(false)
+          })
+        return () => { disposed = true }
+      }, [key])
+
+      return { data, loading, error }
+    }
+
+    /** One range of the per-model timeline. */
+    function useSeries(days, reload) {
+      const [data, setData] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+
+      React.useEffect(() => {
+        let disposed = false
+        setLoading(true)
+        getJson(`/series?days=${days}&force=${reload}`)
+          .then((body) => {
+            if (disposed) return
+            setData(body?.series ?? null)
+            setError(null)
+          })
+          .catch((problem) => {
+            if (disposed) return
+            setError(problem instanceof Error ? problem.message : String(problem))
+          })
+          .finally(() => {
+            if (!disposed) setLoading(false)
+          })
+        return () => { disposed = true }
+      }, [days, reload])
+
+      return { data, loading, error }
+    }
+
     /** Full-page dashboard, opened from the left sidebar above the workspace list. */
     function Dashboard() {
       const view = useSnapshot()
@@ -594,32 +780,45 @@ window.__ModuleLoader__.load({
       const health = healthOf(snapshot)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
+      const [days, setDays] = React.useState(14)
+      const [reload, setReload] = React.useState(0)
+      const [page, setPage] = React.useState(1)
+      const [pageSize] = React.useState(20)
+      const [model, setModel] = React.useState('')
+      const [status, setStatus] = React.useState('')
 
       const credential = state?.credential ?? { configured: false }
       const packages = Array.isArray(state?.packages) ? state.packages : []
       const today = state?.today
       const range = state?.range
-      const logs = Array.isArray(state?.logs) ? state.logs : []
-      const days = state?.days ?? {}
-      const rank = Array.isArray(range?.modelRank) ? range.modelRank : []
-      const rankTotal = rank.reduce((sum, row) => sum + (row.credits ?? 0), 0)
+      const days_ = state?.days ?? {}
       const hasWindow = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
+      const syncHistory = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
+
+      // The day chart is local (already mirrored); the model timeline and the
+      // log table are server-side reads, so they follow the chosen span/filter.
+      const timeline = useSeries(days, reload)
+      const logs = useLogs({ page, pageSize, model, status, days, reload })
 
       const todayKey = dayKey()
       const trendDays = []
       for (let index = 13; index >= 0; index -= 1) trendDays.push(shiftDay(todayKey, -index))
       const trendValues = trendDays.map((key) => ({
         key,
-        value: Number.isFinite(days[key]?.consumedCredits) ? days[key].consumedCredits : 0,
+        value: Number.isFinite(days_[key]?.consumedCredits) ? days_[key].consumedCredits : 0,
       }))
       const trendMax = Math.max(1, ...trendValues.map((item) => item.value))
       const trendTotal = trendValues.reduce((sum, item) => sum + item.value, 0)
+
+      const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
+      const totalPages = logs.data ? Math.max(1, Math.ceil(logs.data.total / logs.data.pageSize)) : 1
 
       const sync = async () => {
         setBusy(true)
         setError(null)
         try {
           await view.refresh(true)
+          setReload((value) => value + 1)
         } catch (problem) {
           setError(problem instanceof Error ? problem.message : String(problem))
         } finally {
@@ -627,11 +826,11 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const statusLabel = (status) => {
-        if (status === 'available') return '可用'
-        if (status === 'unused') return '未使用'
-        if (status === 'used_up') return '已用完'
-        return status ?? '—'
+      const statusLabel = (value) => {
+        if (value === 'available') return '可用'
+        if (value === 'unused') return '未使用'
+        if (value === 'used_up') return '已用完'
+        return value ?? '—'
       }
       const cycleLabel = (cycle) => {
         if (cycle === 'monthly') return '按月'
@@ -658,28 +857,30 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ink-dash-day-label' }, item.key.slice(5)),
       ))
 
-      const rankRows = rank.slice(0, 8).map((row, index) => {
-        const share = rankTotal > 0 ? ((row.credits ?? 0) / rankTotal) * 100 : 0
-        return h('div', { className: 'ink-rank-row', key: row.model ?? index },
-          h('span', { className: 'ink-rank-name', title: row.model }, row.model),
-          h('span', { className: 'ink-rank-track' },
-            h('span', { className: 'ink-rank-fill', style: { display: 'block', width: share + '%' } })),
-          h('span', { className: 'ink-rank-val' }, fmt(row.credits) + ' · ' + share.toFixed(1) + '%'),
-        )
-      })
-
-      const logRows = logs.map((row, index) => h('tr', { key: row.id ?? index },
+      const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', { key: row.id ?? index },
         h('td', { className: 'ink-num' },
           row.createdAt
             ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
             : '—'),
         h('td', null, row.model ?? '—'),
+        h('td', null, row.keyName ?? '—'),
         h('td', { className: 'ink-num' }, fmt(row.consumedCredits)),
         h('td', { className: 'ink-num' }, fmt(row.totalTokens)),
         h('td', { className: 'ink-num' },
           row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
         h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
           row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
+      ))
+
+      const syncRows = syncHistory.slice(0, 8).map((row, index) => h('div', { className: 'ink-syncrow', key: row.at ?? index },
+        h('span', { style: { width: '128px', flex: '0 0 auto' } },
+          new Date(row.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })),
+        h('span', { className: row.ok ? 'ink-status-ok' : 'ink-status-bad', style: { width: '42px', flex: '0 0 auto' } },
+          row.ok ? '成功' : '失败'),
+        h('span', { style: { width: '58px', flex: '0 0 auto' } }, (row.ms ?? 0) + 'ms'),
+        h('span', { style: { width: '36px', flex: '0 0 auto' } }, row.full ? '全量' : '增量'),
+        h('span', { className: 'ink-grow', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+          row.ok ? Object.keys(row.report ?? {}).filter((key) => row.report[key] === 'ok').join(' · ') : (row.message ?? row.kind ?? '')),
       ))
 
       return h('div', { className: 'ink-dash' },
@@ -720,6 +921,23 @@ window.__ModuleLoader__.load({
           ),
 
           h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, '模型墨点趋势'),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[7, 14, 30].map((span) => h('button', {
+                  key: span, type: 'button', 'data-on': days === span,
+                  onClick: () => { setDays(span); setPage(1) },
+                }, span + ' 天'))),
+            ),
+            timeline.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : timeline.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, timeline.error)
+                : h(LineChart, { data: timeline.data ?? { dates: [], series: [] } }),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
             h('div', { className: 'ink-dash-h' }, '限速窗口'),
             hasWindow
               ? h('div', null,
@@ -744,33 +962,67 @@ window.__ModuleLoader__.load({
           ),
 
           h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '近 14 天墨点',
+            h('div', { className: 'ink-dash-h' }, '本地镜像 · 近 14 天总量',
               h('span', { className: 'ink-dash-hint' }, '合计 ' + fmt(trendTotal))),
             h('div', { className: 'ink-dash-trend' }, trendBars),
           ),
 
-          rank.length === 0
-            ? null
-            : h('div', { className: 'ink-dash-section' },
-              h('div', { className: 'ink-dash-h' }, '模型分布',
-                h('span', { className: 'ink-dash-hint' }, '近 ' + (state?.config?.historyDays ?? 14) + ' 天')),
-              h('div', { className: 'ink-rank' }, rankRows)),
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, '用量明细',
+                h('span', { className: 'ink-dash-hint' },
+                  '近 ' + days + ' 天' + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
+              h('span', { className: 'ink-grow' }),
+              h('select', {
+                className: 'ink-sel', value: model,
+                onChange: (event) => { setModel(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部模型'),
+                ...modelOptions.map((name) => h('option', { key: name, value: name }, name))),
+              h('select', {
+                className: 'ink-sel', value: status,
+                onChange: (event) => { setStatus(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部状态'),
+                h('option', { value: 'SUCCEEDED' }, '成功'),
+                h('option', { value: 'FAILED' }, '失败')),
+            ),
+            logs.loading && logs.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : logs.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, logs.error)
+                : (logs.data?.rows?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '没有符合条件的记录')
+                  : h('table', { className: 'ink-table' },
+                    h('thead', null, h('tr', null,
+                      h('th', null, '时间'),
+                      h('th', null, '模型'),
+                      h('th', null, 'Key'),
+                      h('th', { style: { textAlign: 'right' } }, '墨点'),
+                      h('th', { style: { textAlign: 'right' } }, 'Token'),
+                      h('th', { style: { textAlign: 'right' } }, '耗时'),
+                      h('th', null, '状态'))),
+                    h('tbody', null, logRows)),
+            h('div', { className: 'ink-pager' },
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page <= 1 || logs.loading,
+                onClick: () => setPage((value) => Math.max(1, value - 1)),
+              }, '上一页'),
+              h('span', null, '第 ' + page + ' / ' + totalPages + ' 页'),
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page >= totalPages || logs.loading,
+                onClick: () => setPage((value) => Math.min(totalPages, value + 1)),
+              }, '下一页'),
+              logs.loading ? h('span', null, '载入中…') : null,
+            ),
+          ),
 
           h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '最近请求',
-              h('span', { className: 'ink-dash-hint' },
-                state?.logsTotal ? '共 ' + state.logsTotal + ' 条，显示最近 ' + logs.length + ' 条' : '')),
-            logs.length === 0
-              ? h('div', { className: 'ink-dash-meta' }, '—')
-              : h('table', { className: 'ink-table' },
-                h('thead', null, h('tr', null,
-                  h('th', null, '时间'),
-                  h('th', null, '模型'),
-                  h('th', { style: { textAlign: 'right' } }, '墨点'),
-                  h('th', { style: { textAlign: 'right' } }, 'Token'),
-                  h('th', { style: { textAlign: 'right' } }, '耗时'),
-                  h('th', null, '状态'))),
-                h('tbody', null, logRows)),
+            h('div', { className: 'ink-dash-h' }, '同步历史',
+              h('span', { className: 'ink-dash-hint' }, '最近 ' + syncRows.length + ' 次')),
+            syncRows.length === 0
+              ? h('div', { className: 'ink-dash-meta' }, '还没有同步记录')
+              : h('div', { className: 'ink-synclog' }, syncRows),
           ),
 
           state?.lastSync?.ok === false

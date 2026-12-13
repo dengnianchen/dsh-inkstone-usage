@@ -146,6 +146,26 @@ export function apply(ctx, rawConfig) {
           sendJson(res, 200, { ok: true, state: next })
           return
         }
+        // Dashboard reads that must not be precomputed: the day span and the
+        // log filters are chosen by whoever is looking at the page.
+        if (action === 'series' && (req.method === 'GET' || req.method === 'HEAD')) {
+          const days = Number(url.searchParams.get('days') ?? config.historyDays)
+          const force = url.searchParams.get('force') === '1'
+          const series = await engine.fetchSeries(days, { force })
+          sendJson(res, 200, { ok: true, series })
+          return
+        }
+        if (action === 'logs' && (req.method === 'GET' || req.method === 'HEAD')) {
+          const logs = await engine.fetchLogs({
+            page: url.searchParams.get('page') ?? undefined,
+            pageSize: url.searchParams.get('pageSize') ?? undefined,
+            model: url.searchParams.get('model') ?? undefined,
+            status: url.searchParams.get('status') ?? undefined,
+            days: url.searchParams.get('days') ?? undefined,
+          })
+          sendJson(res, 200, { ok: true, logs })
+          return
+        }
         if (action === 'credential') {
           const credentials = ctx.get('credentials')
           if (req.method === 'GET' || req.method === 'HEAD') {
