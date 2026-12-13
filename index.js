@@ -766,6 +766,16 @@ export function apply(ctx, rawConfig) {
       if (disposed || !config.enabled) return
       await synchronize({ full: true })
       if (disposed) return
+      // The credential store can still be loading when this plugin activates, and
+      // a describe() against a half-loaded store throws — which would leave a false
+      // "未配置" in the mirror. Re-check a couple of times before trusting it.
+      for (const delay of [3000, 9000]) {
+        if (state.credential.configured === true) break
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        if (disposed) return
+        await synchronize({ full: true })
+        if (disposed) return
+      }
       const fast = setInterval(() => {
         void synchronize({ full: false }).catch(() => {})
       }, config.refreshMs)
