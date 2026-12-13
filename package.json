@@ -15,6 +15,8 @@
   "files": [
     "index.js",
     "client.js",
+    "lib/*.mjs",
+    "bin/*.mjs",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

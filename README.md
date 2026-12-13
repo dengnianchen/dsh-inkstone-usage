@@ -7,9 +7,11 @@
 ## 功能
 
 - **常驻浮标**：`墨点 1,234 · 5h 32% · 7d 61%`，健康状态用一个点表示（已同步 / 同步失败 / 登录态失效 / 未配置）。
+- **全局看板**：左侧栏「全局面板」里的**墨点用量**入口，打开是整页看板——剩余/今日四张卡、限速窗口、墨点包表、近 14 天柱状图、模型分布、最近 20 条请求。
 - **展开面板**：剩余墨点、墨点包数量、5h 与 7d 窗口进度条（含重置倒计时）、今日墨点 / 请求数 / Token、近 7 天柱状图、最近 4 条请求。
 - **本地镜像**：`state.json` 保存余额、窗口、墨点包、每日汇总、最近请求与同步历史；页面只读本地，不直连平台。
 - **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包）。一次 range 查询就带回平台自己的 `daily_usage` 按日序列，所以补历史不需要逐天打接口。
+- **两种调度**：默认由宿主进程自己定时（`schedule: host`）；也可以交给系统 cron（`schedule: cron`），由 `bin/sync.mjs` 每 5 分钟跑一次，宿主只做一次启动同步，之后从磁盘读取 cron 写入的结果。
 - **凭据安全**：uaa-token 存在 DSH 凭据库（`ctx.credentials`），不写进配置文件；每次请求重新解析，换 token 立即生效。
 
 ## 安装
@@ -35,9 +37,30 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 | `refreshMs` | `60000` | 余额 / 窗口轮询间隔 |
 | `summaryRefreshMs` | `300000` | 汇总 + 明细轮询间隔 |
 | `historyDays` | `14` | range 查询跨度（7–31 天），决定按日序列有多长 |
+| `schedule` | `host` | `host` 宿主自轮询；`cron` 交给系统 cron（见下） |
 | `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |
 | `timeoutMs` | `12000` | 单请求超时 |
 | `enabled` | `true` | `false` 暂停轮询 |
+
+## 定时同步（cron）
+
+想让系统而不是 DSH 进程来驱动同步，把配置改成 `schedule: cron`，然后加一条 crontab：
+
+```sh
+# 1) 查插件的实际安装路径
+readlink -f ~/.dsh/profiles/web/node_modules/@dyapple/dsh-inkstone-usage
+
+# 2) 先手工跑一次，确认能读到凭据
+DSH_HOME=$HOME/.dsh node <上面的路径>/bin/sync.mjs
+
+# 3) 每 5 分钟一次
+crontab -e
+*/5 * * * * /usr/bin/env node <上面的路径>/bin/sync.mjs --quiet >> ~/.dsh/inkstone-usage/sync.log 2>&1
+```
+
+`bin/sync.mjs` 与宿主用的是同一个同步内核（`lib/sync.mjs`），所以两边谁写 `state.json` 都遵守同一套合并规则；宿主的 `/state` 接口会比对文件 mtime，发现 cron 写过就重新读取。退出码：`0` 成功、`1` 同步失败、`2` 没有可用 token。
+
+参数：`--data-dir` `--base-url` `--token-ref` `--history-days` `--quiet` `--json`。
 
 ## 用到的平台接口
 
@@ -63,10 +86,9 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 ## 已知限制
 
 - 内部接口不受版本承诺；字段已按 2026-12-13 的真实返回对齐（见上表），改版后靠 `state.debug` 里各接口的 key 列表定位。
-- 「每月免费基础包」的面额：接口给 `total_credits: 10000`，网页表格显示 `10,000,000`，相差 1000 倍；但 `available_credits` 与各包 `remaining_credits` 之和完全自洽，所以以余额为准，这一处差异未确认哪边正确。
 - 页面每 20s 读一次本地镜像；真正的平台轮询在宿主，关掉页面不影响镜像更新。
 - 5h/7d 之外的时间窗口（如平台日后新增）需要在 `WINDOW_KEYS` 里补。
 
 ## 变更
 
-- `0.1.0-alpha.1` — 首个版本：宿主轮询与本地镜像合并、输入框浮标、展开面板、凭据录入、近 7 天柱状图与最近请求。
+- `0.1.0-alpha.1` — 首个版本：宿主轮询与本地镜像合并、输入框浮标、展开面板、凭据录入、近 7 天柱状图与最近请求；左侧栏全局看板；`bin/sync.mjs` 支持系统 cron 驱动。

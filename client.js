@@ -23,8 +23,10 @@ window.__ModuleLoader__.load({
 
     /** Host route prefix registered by index.js. */
     const ROUTE = '/dsh-inkstone-usage'
-    /** How often the chip re-reads the Host's mirror (the Host polls the platform). */
+    /** How often the surfaces re-read the Host's mirror (the Host polls the platform). */
     const POLL_MS = 20000
+    /** Global panel id: the left sidebar row and the `main` slot body share it. */
+    const PANEL_ID = 'inkstone-usage'
 
     // ── formatting ──────────────────────────────────────────────────────────
 
@@ -278,6 +280,38 @@ window.__ModuleLoader__.load({
 .ink-err{color:var(--dsw-alias-state-error-primary)}
 .ink-empty{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .ink-steps{margin:0;padding-left:16px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-dash{box-sizing:border-box;width:100%;height:100%;overflow:auto;padding:28px 32px 48px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit}
+.ink-dash-inner{max-width:940px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.ink-dash-head{display:flex;align-items:center;gap:10px}
+.ink-dash-title{font-size:18px;font-weight:660;letter-spacing:-.01em}
+.ink-dash-meta{font-size:12px;color:var(--dsw-alias-label-secondary)}
+.ink-dash-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media (max-width:720px){.ink-dash{padding:18px}.ink-dash-cards{grid-template-columns:repeat(2,1fr)}}
+.ink-dash-card{padding:14px 16px;border:.5px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+.ink-dash-card-label{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-bottom:6px}
+.ink-dash-card-value{font-size:22px;font-weight:670;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ink-dash-card-unit{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-left:4px;font-weight:400}
+.ink-dash-section{display:flex;flex-direction:column;gap:10px}
+.ink-dash-h{font-size:13px;font-weight:640;color:var(--dsw-alias-label-primary)}
+.ink-dash-hint{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-left:8px;font-weight:400}
+.ink-table{width:100%;border-collapse:collapse;font-size:12px}
+.ink-table th{text-align:left;font-weight:600;color:var(--dsw-alias-label-secondary);font-size:11px;padding:6px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1);white-space:nowrap}
+.ink-table td{padding:7px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1);vertical-align:middle}
+.ink-table tr:last-child td{border-bottom:none}
+.ink-num{font-variant-numeric:tabular-nums;text-align:right}
+.ink-dash-trend{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px}
+.ink-dash-day{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+.ink-dash-bar{width:100%;border-radius:4px 4px 0 0;background:var(--dsw-alias-brand-primary);opacity:.8;min-height:2px}
+.ink-dash-bar-today{opacity:1}
+.ink-dash-day-label{font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ink-rank{display:flex;flex-direction:column;gap:8px}
+.ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ink-rank-name{width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary)}
+.ink-rank-track{flex:1 1 auto;height:8px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);overflow:hidden}
+.ink-rank-fill{height:100%;border-radius:4px;background:var(--dsw-alias-brand-primary);opacity:.75}
+.ink-rank-val{width:96px;text-align:right;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}
+.ink-status-ok{color:var(--dsw-alias-state-success-primary)}
+.ink-status-bad{color:var(--dsw-alias-state-error-primary)}
 `
 
     // ── pieces ──────────────────────────────────────────────────────────────
@@ -540,6 +574,214 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
+    function PanelIcon() {
+      return h('svg', { width: 16, height: 16, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
+        h('circle', { cx: 18, cy: 18, r: 14.5, stroke: 'currentColor', 'stroke-width': 3.2, opacity: 0.28 }),
+        h('circle', {
+          cx: 18, cy: 18, r: 14.5, stroke: 'currentColor', 'stroke-width': 3.2, 'stroke-linecap': 'round',
+          'stroke-dasharray': '59 92', transform: 'rotate(-90 18 18)',
+        }),
+        h('path', { d: 'M18 11.4c0 0-4.7 5.5-4.7 9.2a4.7 4.7 0 0 0 9.4 0c0-3.7-4.7-9.2-4.7-9.2Z', fill: 'currentColor' }),
+      )
+    }
+
+    /** Full-page dashboard, opened from the left sidebar above the workspace list. */
+    function Dashboard() {
+      const view = useSnapshot()
+      const snapshot = view.snapshot
+      const state = snapshot?.state
+      const health = healthOf(snapshot)
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+
+      const credential = state?.credential ?? { configured: false }
+      const packages = Array.isArray(state?.packages) ? state.packages : []
+      const today = state?.today
+      const range = state?.range
+      const logs = Array.isArray(state?.logs) ? state.logs : []
+      const days = state?.days ?? {}
+      const rank = Array.isArray(range?.modelRank) ? range.modelRank : []
+      const rankTotal = rank.reduce((sum, row) => sum + (row.credits ?? 0), 0)
+      const hasWindow = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
+
+      const todayKey = dayKey()
+      const trendDays = []
+      for (let index = 13; index >= 0; index -= 1) trendDays.push(shiftDay(todayKey, -index))
+      const trendValues = trendDays.map((key) => ({
+        key,
+        value: Number.isFinite(days[key]?.consumedCredits) ? days[key].consumedCredits : 0,
+      }))
+      const trendMax = Math.max(1, ...trendValues.map((item) => item.value))
+      const trendTotal = trendValues.reduce((sum, item) => sum + item.value, 0)
+
+      const sync = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+          await view.refresh(true)
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const statusLabel = (status) => {
+        if (status === 'available') return '可用'
+        if (status === 'unused') return '未使用'
+        if (status === 'used_up') return '已用完'
+        return status ?? '—'
+      }
+      const cycleLabel = (cycle) => {
+        if (cycle === 'monthly') return '按月'
+        if (cycle === 'once') return '一次性'
+        return cycle ?? '—'
+      }
+
+      const packageRows = packages.map((pkg, index) => h('tr', { key: pkg.id ?? index },
+        h('td', null, pkg.name ?? '—'),
+        h('td', null, cycleLabel(pkg.cycleType)),
+        h('td', { className: 'ink-num' }, fmt(pkg.remainingCredits) + ' / ' + fmt(pkg.totalCredits)),
+        h('td', null, pkg.cycleEnd ? new Date(pkg.cycleEnd).toLocaleDateString('zh-CN') : '—'),
+        h('td', null, statusLabel(pkg.status)),
+      ))
+
+      const trendBars = trendValues.map((item) => h('div', {
+        className: 'ink-dash-day', key: item.key,
+        title: item.key + ' · ' + fmt(item.value) + ' 墨点',
+      },
+        h('div', {
+          className: ('ink-dash-bar ' + (item.key === todayKey ? 'ink-dash-bar-today' : '')).trim(),
+          style: { height: Math.max(2, (item.value / trendMax) * 100) + '%' },
+        }),
+        h('div', { className: 'ink-dash-day-label' }, item.key.slice(5)),
+      ))
+
+      const rankRows = rank.slice(0, 8).map((row, index) => {
+        const share = rankTotal > 0 ? ((row.credits ?? 0) / rankTotal) * 100 : 0
+        return h('div', { className: 'ink-rank-row', key: row.model ?? index },
+          h('span', { className: 'ink-rank-name', title: row.model }, row.model),
+          h('span', { className: 'ink-rank-track' },
+            h('span', { className: 'ink-rank-fill', style: { display: 'block', width: share + '%' } })),
+          h('span', { className: 'ink-rank-val' }, fmt(row.credits) + ' · ' + share.toFixed(1) + '%'),
+        )
+      })
+
+      const logRows = logs.map((row, index) => h('tr', { key: row.id ?? index },
+        h('td', { className: 'ink-num' },
+          row.createdAt
+            ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            : '—'),
+        h('td', null, row.model ?? '—'),
+        h('td', { className: 'ink-num' }, fmt(row.consumedCredits)),
+        h('td', { className: 'ink-num' }, fmt(row.totalTokens)),
+        h('td', { className: 'ink-num' },
+          row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
+        h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
+          row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
+      ))
+
+      return h('div', { className: 'ink-dash' },
+        h('style', null, CSS),
+        h('div', { className: 'ink-dash-inner' },
+          h('div', { className: 'ink-dash-head' },
+            h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
+            h('span', { className: 'ink-dash-title' }, '端砚墨点'),
+            h('span', { className: 'ink-dash-meta' }, health.label),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-dash-meta' },
+              state?.lastSync ? '更新于 ' + since(state.lastSync.at) : '尚未同步'),
+            h('button', {
+              className: 'ink-btn', type: 'button',
+              disabled: busy || credential.configured !== true,
+              onClick: sync,
+            }, busy ? '同步中…' : '立即同步'),
+          ),
+
+          credential.configured !== true
+            ? h(TokenForm, { onSaved: async () => { await view.refresh(true) } })
+            : null,
+
+          h('div', { className: 'ink-dash-cards' },
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '剩余墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(state?.balance?.remainingCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.consumedCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日请求'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.requestCount ?? null),
+                h('span', { className: 'ink-dash-card-unit' }, '次'))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日 Token'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.totalTokens ?? null))),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '限速窗口'),
+            hasWindow
+              ? h('div', null,
+                h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now: Date.now() }),
+                h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() }))
+              : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '墨点包',
+              h('span', { className: 'ink-dash-hint' }, packages.length + ' 个')),
+            packages.length === 0
+              ? h('div', { className: 'ink-dash-meta' }, '—')
+              : h('table', { className: 'ink-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, '业务场景'),
+                  h('th', null, '周期'),
+                  h('th', { style: { textAlign: 'right' } }, '剩余 / 总量'),
+                  h('th', null, '到期'),
+                  h('th', null, '状态'))),
+                h('tbody', null, packageRows)),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '近 14 天墨点',
+              h('span', { className: 'ink-dash-hint' }, '合计 ' + fmt(trendTotal))),
+            h('div', { className: 'ink-dash-trend' }, trendBars),
+          ),
+
+          rank.length === 0
+            ? null
+            : h('div', { className: 'ink-dash-section' },
+              h('div', { className: 'ink-dash-h' }, '模型分布',
+                h('span', { className: 'ink-dash-hint' }, '近 ' + (state?.config?.historyDays ?? 14) + ' 天')),
+              h('div', { className: 'ink-rank' }, rankRows)),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '最近请求',
+              h('span', { className: 'ink-dash-hint' },
+                state?.logsTotal ? '共 ' + state.logsTotal + ' 条，显示最近 ' + logs.length + ' 条' : '')),
+            logs.length === 0
+              ? h('div', { className: 'ink-dash-meta' }, '—')
+              : h('table', { className: 'ink-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, '时间'),
+                  h('th', null, '模型'),
+                  h('th', { style: { textAlign: 'right' } }, '墨点'),
+                  h('th', { style: { textAlign: 'right' } }, 'Token'),
+                  h('th', { style: { textAlign: 'right' } }, '耗时'),
+                  h('th', null, '状态'))),
+                h('tbody', null, logRows)),
+          ),
+
+          state?.lastSync?.ok === false
+            ? h('div', { className: 'ink-dash-meta ink-err' },
+              '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
+            : null,
+          error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
+        ),
+      )
+    }
+
     /** The chip under the composer. */
     function Chip() {
       const view = useSnapshot()
@@ -589,6 +831,20 @@ window.__ModuleLoader__.load({
           id: 'inkstone-usage',
           order: 40,
         }, Chip)), 'inkstone-usage: composer chip')
+
+        // The dashboard is a global panel: one row in the left sidebar (above the
+        // workspace list) plus the panel body the shell renders when it is picked.
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: PANEL_ID,
+          order: 20,
+          label: '墨点用量',
+        }, PanelIcon)), 'inkstone-usage: sidebar entry')
+
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: PANEL_ID,
+        }, Dashboard)), 'inkstone-usage: dashboard panel')
       },
     }
   },
