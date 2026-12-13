@@ -150,14 +150,14 @@ export function apply(ctx, rawConfig) {
         // log filters are chosen by whoever is looking at the page.
         // Dashboard reads hit the local mirror only; `synchronize()` owns the network.
         if (action === 'series' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const days = Number(url.searchParams.get('days') ?? config.historyDays)
-          const series = await engine.fetchSeries(days)
+          const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
+          const series = await engine.fetchSeries(span)
           sendJson(res, 200, { ok: true, series })
           return
         }
         if (action === 'models' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const days = Number(url.searchParams.get('days') ?? config.historyDays)
-          const stats = await engine.fetchModelStats(days)
+          const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
+          const stats = await engine.fetchModelStats(span)
           sendJson(res, 200, { ok: true, stats })
           return
         }
@@ -167,7 +167,7 @@ export function apply(ctx, rawConfig) {
             pageSize: url.searchParams.get('pageSize') ?? undefined,
             model: url.searchParams.get('model') ?? undefined,
             status: url.searchParams.get('status') ?? undefined,
-            days: url.searchParams.get('days') ?? undefined,
+            span: url.searchParams.get('span') ?? url.searchParams.get('days') ?? undefined,
           })
           sendJson(res, 200, { ok: true, logs })
           return
