@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Inkstone credit usage",
+    "description": "Shows 书生·端砚 (Intern InkStone) ink-credit balance plus 5-hour and 7-day window usage in a chip under the composer, and merges the platform's answer into a local mirror every 60 seconds. Click the chip for today's spend, a 7-day column chart and recent requests; paste a uaa-token in the panel to configure it the first time. Turning the plugin off stops polling and keeps the stored mirror."
+  }
+}

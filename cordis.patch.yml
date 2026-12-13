@@ -1,0 +1,24 @@
+# Inkstone-usage bundle — profile patch layer.
+#
+# One loader row. The browser half is picked up through the package's
+# `dsh.client` declaration, exactly like the shipped ui-* packages.
+#
+# Overrides (replace this `config` wholesale; the plugin fills every omitted key):
+#   baseUrl            console origin serving both the web UI and the API;
+#                      default: "https://discovery.intern-ai.org.cn"
+#   tokenRef           credential reference holding the uaa-token; also read
+#                      from this environment variable when nothing is stored.
+#                      default: "INKSTONE_UAA_TOKEN"
+#   refreshMs          balance / window poll interval, 10s–1h; default: 60000
+#   summaryRefreshMs   full poll (summary + logs + packages), 1min–24h;
+#                      default: 300000
+#   backfillDays       closed days pulled once per 6h to seed the local series,
+#                      0–31; default: 7
+#   dataDir            directory holding state.json;
+#                      default: "<DSH_HOME>/inkstone-usage"
+#   timeoutMs          per-request timeout, 1s–2min; default: 12000
+#   enabled            false pauses every poll; default: true
+- insert:
+    - id: inkstone-usage
+      name: '@dyapple/dsh-inkstone-usage'
+      config: {}

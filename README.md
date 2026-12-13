@@ -1,0 +1,71 @@
+# dsh-inkstone-usage
+
+端砚墨点用量：在 DSH 输入框下方常驻一枚浮标，显示书生·端砚（Intern InkStone）的**墨点余额**与 **5 小时 / 7 天窗口用量**；按间隔把平台查询结果**合并进本地镜像**，因此其它机器、其它客户端消耗的墨点也会体现在这里。
+
+> 墨点是服务端按账号扣减的，本地 DSH 账本只知道「这台机器做了什么」，回答不了「5 小时窗口还剩多少」。所以这个插件的核心不是读本地日志，而是**定期把平台结果落在本地**。
+
+## 功能
+
+- **常驻浮标**：`墨点 1,234 · 5h 32% · 7d 61%`，健康状态用一个点表示（已同步 / 同步失败 / 登录态失效 / 未配置）。
+- **展开面板**：剩余墨点、墨点包数量、5h 与 7d 窗口进度条（含重置倒计时）、今日墨点 / 请求数 / Token、近 7 天柱状图、最近 4 条请求。
+- **本地镜像**：`state.json` 保存余额、窗口、墨点包、每日汇总、最近请求与同步历史；页面只读本地，不直连平台。
+- **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包），启动后补最近 7 天的按日汇总。
+- **凭据安全**：uaa-token 存在 DSH 凭据库（`ctx.credentials`），不写进配置文件；每次请求重新解析，换 token 立即生效。
+
+## 安装
+
+```sh
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.1
+```
+
+或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
+
+## 配置
+
+首次使用：展开浮标 → 粘贴 `uaa-token` → 保存并同步。
+
+token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools → Application → Local Storage → 键 `uaa-token`。
+
+也可以直接写进 DSH 凭据库或环境变量（环境变量名默认 `INKSTONE_UAA_TOKEN`）。其余参数在 `cordis.patch.yml` 的 `config` 里改：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `baseUrl` | `https://discovery.intern-ai.org.cn` | 控制台与接口同源地址 |
+| `tokenRef` | `INKSTONE_UAA_TOKEN` | 凭据引用名（同时是环境变量名） |
+| `refreshMs` | `60000` | 余额 / 窗口轮询间隔 |
+| `summaryRefreshMs` | `300000` | 汇总 + 明细轮询间隔 |
+| `backfillDays` | `7` | 启动后补最近几天（6 小时内不重复补） |
+| `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |
+| `timeoutMs` | `12000` | 单请求超时 |
+| `enabled` | `true` | `false` 暂停轮询 |
+
+## 用到的平台接口
+
+与网页控制台完全同源，鉴权头 `Authorization: Bearer <uaa-token>`：
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /api/tokenplan/v1/credits/balance` | 余额、`active_package_count`、`usage_windows["5h"/"7d"]` |
+| `GET /api/tokenplan/v1/credits/packages?status=all&page=1&page_size=50` | 墨点包 |
+| `GET /api/tokenplan/v1/usage/summary?start_date&end_date` | 用量汇总（`consumed_credits`、`total_tokens`、`request_count`、各类 token） |
+| `GET /api/tokenplan/v1/usage/logs?...&sort_field=created_at&sort_order=desc&page=1&page_size=20` | 请求明细 |
+
+**这些是控制台内部接口，没有公开文档，字段可能随前端改版变化。** 插件对每个字段都做了多候选读取和缺省降级：读不到就显示 `—`，不会白屏；`state.debug` 里保留了各接口返回的 key 列表，便于改版后排查。
+
+另外控制台的 OPTIONS 预检返回 405 且没有 CORS 头，所以**请求只能由宿主端发起**——浏览器端直连一定被拦，这也是这个插件必须有宿主半的原因。
+
+## 数据与隐私
+
+- 只读四个 `GET` 接口，不写平台任何数据（不领取免费墨点、不改预警阈值）。
+- uaa-token 只发给 `baseUrl` 指向的端砚域名，存在 DSH 凭据库，不落日志、不进镜像文件。
+- 镜像只存用量数字与模型名，`state.json` 位于 `dataDir`，删除即可重置。
+
+## 已知限制
+
+- 内部接口不受版本承诺；`usage/summary` 的模型分布与趋势序列字段尚未实机确认，面板暂用「按日观测」自建序列。
+- 页面每 20s 读一次本地镜像；真正的平台轮询在宿主，关掉页面不影响镜像更新。
+- 5h/7d 之外的时间窗口（如平台日后新增）需要在 `WINDOW_KEYS` 里补。
+
+## 变更
+
+- `0.1.0-alpha.1` — 首个版本：宿主轮询与本地镜像合并、输入框浮标、展开面板、凭据录入、近 7 天柱状图与最近请求。
