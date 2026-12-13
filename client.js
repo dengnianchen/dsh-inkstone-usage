@@ -306,6 +306,10 @@ window.__ModuleLoader__.load({
 .ink-dash-day-label{font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ink-rate-head{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+.ink-rate-title{font-size:11.5px;color:var(--dsw-alias-label-primary);font-weight:600}
+.ink-rate-peak{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ink-rate-stack{display:flex;flex-direction:column;gap:14px}
 .ink-dash-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center}
 @media (max-width:760px){.ink-dash-2col{grid-template-columns:minmax(0,1fr)}}
 .ink-bars{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -819,6 +823,98 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * One rate-limit chart: per-minute bars plus a dashed line at the account's
+     * limit. The limit line is the whole point — it turns "how much did I use"
+     * into "how close am I to the ceiling".
+     * @param {{title: string, buckets: Array<{at: number, tokens: number, requests: number}>, limit: number|null, pick: (bucket: object) => number, unit: string}} props - chart inputs.
+     */
+    function RateChart({ title, buckets, limit, pick, unit, perMinute = 1 }) {
+      if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
+      const W = 720
+      const H = 108
+      const PAD = { left: 52, right: 74, top: 10, bottom: 18 }
+      const innerW = W - PAD.left - PAD.right
+      const innerH = H - PAD.top - PAD.bottom
+
+      // 每个桶的值已经是"该区间内最忙一分钟"的速率，可直接与每分钟限额比较。
+      const values = buckets.map(pick)
+      const peak = Math.max(...values, 0)
+      // The axis must contain both the data and the limit, otherwise the limit
+      // line would float above the plot or squash the bars.
+      const ceiling = Math.max(peak, limit ?? 0, 1) * 1.08
+      const x = (index) => PAD.left + (index + 0.5) * (innerW / buckets.length)
+      const y = (value) => PAD.top + innerH - (value / ceiling) * innerH
+      const barW = Math.max(1.6, Math.min(12, (innerW / buckets.length) * 0.72))
+
+      const bars = buckets.map((bucket, index) => {
+        const value = values[index]
+        if (value <= 0) return null
+        const ratio = limit !== null && limit > 0 ? value / limit : 0
+        const color = ratio >= 0.9 ? 'var(--dsw-alias-state-error-primary)'
+          : ratio >= 0.7 ? 'var(--dsw-alias-state-warn-primary)'
+            : 'var(--dsw-alias-brand-primary)'
+        const time = new Date(bucket.at)
+        const hhmm = String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')
+        return h('rect', {
+          key: bucket.at, x: x(index) - barW / 2, y: y(value),
+          width: barW, height: Math.max(0.8, y(0) - y(value)),
+          fill: color, 'fill-opacity': 0.85, rx: 1,
+        }, h('title', null, `${hhmm} · ${fmt(value)} ${unit}${limit === null ? '' : ' · ' + ((value / limit) * 100).toFixed(0) + '%'}`))
+      })
+
+      // Three horizontal guides: the limit itself, and its 70% / 90% thresholds.
+      const guides = []
+      if (limit !== null && limit > 0) {
+        for (const [ratio, label, dash] of [[1, '限额', '4 3'], [0.9, '90%', '2 4'], [0.7, '70%', '2 4']]) {
+          const value = limit * ratio
+          if (value > ceiling) continue
+          guides.push(h('line', {
+            key: `g${ratio}`, x1: PAD.left, x2: W - PAD.right, y1: y(value), y2: y(value),
+            stroke: ratio === 1 ? 'currentColor' : 'currentColor',
+            'stroke-width': ratio === 1 ? 1.4 : 1,
+            'stroke-dasharray': dash,
+            opacity: ratio === 1 ? 0.75 : 0.3,
+          }))
+          if (ratio === 1) {
+            guides.push(h('text', {
+              key: 'gl', x: W - PAD.right + 5, y: y(value) + 3.5,
+              'font-size': 9.5, fill: 'currentColor', opacity: 0.8,
+            }, '限额 ' + fmt(limit)))
+          }
+        }
+      }
+
+      const xLabels = [0, Math.floor(buckets.length / 2), buckets.length - 1].map((index) => {
+        const time = new Date(buckets[index].at)
+        return h('text', {
+          key: `l${index}`, x: x(index), y: H - 4, 'text-anchor': 'middle',
+          'font-size': 9.5, fill: 'currentColor', opacity: 0.55,
+        }, String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0'))
+      })
+
+      return h('div', null,
+        h('div', { className: 'ink-rate-head' },
+          h('span', { className: 'ink-rate-title' }, title),
+          h('span', { className: 'ink-rate-peak' },
+            '峰值 ' + fmt(peak) + (limit === null || limit <= 0 ? '' : ' · ' + ((peak / limit) * 100).toFixed(0) + '%')),
+        ),
+        h('div', { className: 'ink-line-wrap' },
+          h('svg', {
+            className: 'ink-line-svg', viewBox: `0 0 ${W} ${H}`, role: 'img',
+            'aria-label': title, style: { color: 'var(--dsw-alias-label-secondary)' },
+          },
+            h('line', {
+              x1: PAD.left, x2: W - PAD.right, y1: y(0), y2: y(0),
+              stroke: 'currentColor', 'stroke-width': 1, opacity: 0.3,
+            }),
+            ...guides,
+            ...bars,
+            ...xLabels,
+          )),
+      )
+    }
+
+    /**
      * Horizontal bars ranking models by throughput (输出 token / 耗时).
      *
      * Mirrors the console's second chart beside the pie: the pie answers "who
@@ -939,6 +1035,34 @@ window.__ModuleLoader__.load({
       return { data, loading, error }
     }
 
+    /** Per-minute TPM / RPM over the recent past. */
+    function useRates(minutes, reload) {
+      const [data, setData] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+
+      React.useEffect(() => {
+        let disposed = false
+        setLoading(true)
+        getJson(`/rates?minutes=${minutes}`)
+          .then((body) => {
+            if (disposed) return
+            setData(body?.rates ?? null)
+            setError(null)
+          })
+          .catch((problem) => {
+            if (disposed) return
+            setError(problem instanceof Error ? problem.message : String(problem))
+          })
+          .finally(() => {
+            if (!disposed) setLoading(false)
+          })
+        return () => { disposed = true }
+      }, [minutes, reload])
+
+      return { data, loading, error }
+    }
+
     /** Per-model aggregates for the same span. */
     function useModelStats(span, reload) {
       const [data, setData] = React.useState(null)
@@ -994,6 +1118,8 @@ window.__ModuleLoader__.load({
       // log table are server-side reads, so they follow the chosen span/filter.
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
+      const [rateMinutes, setRateMinutes] = React.useState(60)
+      const rates = useRates(rateMinutes, reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
 
       const todayKey = dayKey()
@@ -1224,6 +1350,48 @@ window.__ModuleLoader__.load({
                 h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now: Date.now() }),
                 h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() }))
               : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
+                h('span', { className: 'ink-dash-hint' },
+                  rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
+                    ? '每分钟一柱，虚线为平台限额'
+                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为平台限额')),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': rateMinutes === value,
+                  onClick: () => setRateMinutes(value),
+                }, label))),
+            ),
+            rates.loading && rates.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : rates.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, rates.error)
+                : h('div', { className: 'ink-rate-stack' },
+                    h(RateChart, {
+                      title: 'TPM（每分钟 Token）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.tpmLimit,
+                      pick: (bucket) => bucket.tokens,
+                      unit: 'token',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    h(RateChart, {
+                      title: 'RPM（每分钟请求）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.rpmLimit,
+                      pick: (bucket) => bucket.requests,
+                      unit: '次',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
+                      ? h('div', { className: 'ink-dash-meta' },
+                        '最近 ' + rateMinutes + ' 分钟没有请求，虚线是限额位置')
+                      : null,
+                  ),
           ),
 
           h('div', { className: 'ink-dash-section' },
