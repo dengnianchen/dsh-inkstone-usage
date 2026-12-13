@@ -595,10 +595,13 @@ window.__ModuleLoader__.load({
     const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
 
     /**
-     * Multi-series line chart drawn as plain SVG.
+     * Stacked area chart drawn as plain SVG.
+     *
+     * Stacking (not overlapping lines) matches the console's own trend chart and
+     * makes the day total readable at a glance: the top edge is the sum.
      * @param {{dates: string[], series: Array<{model: string, values: number[]}>, total: number}} data - timeline.
      */
-    function LineChart({ data }) {
+    function AreaChart({ data }) {
       const dates = data.dates ?? []
       const series = data.series ?? []
       if (dates.length === 0 || series.length === 0) {
@@ -610,8 +613,13 @@ window.__ModuleLoader__.load({
       const innerW = W - PAD.left - PAD.right
       const innerH = H - PAD.top - PAD.bottom
 
-      const max = Math.max(1, ...series.flatMap((row) => row.values))
-      // 1/2/5 刻度，避免 3333.33 这种 label
+      // 大的画在下面，堆叠后轮廓更稳
+      const ordered = [...series].sort(
+        (a, b) => b.values.reduce((x, y) => x + y, 0) - a.values.reduce((x, y) => x + y, 0),
+      )
+      const totals = ordered.map((row) => row.values.reduce((x, y) => x + y, 0))
+      const max = Math.max(1, ...dates.map((_, index) => ordered.reduce((sum, row) => sum + (row.values[index] ?? 0), 0)))
+
       const step = (() => {
         const raw = max / 4
         const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, raw)))
@@ -637,7 +645,6 @@ window.__ModuleLoader__.load({
         ))
       }
 
-      // 标签太密时隔几个画一个；最后一个一定要画，若会和前一个挤在一起就把前一个省掉
       const labelEvery = Math.max(1, Math.ceil(dates.length / 8))
       const chosen = new Set()
       for (let index = 0; index < dates.length; index += labelEvery) chosen.add(index)
@@ -650,24 +657,38 @@ window.__ModuleLoader__.load({
         ? h('text', {
           key: `x${date}`, x: x(index), y: H - 8, 'text-anchor': 'middle',
           'font-size': 10, fill: 'currentColor', opacity: 0.6,
-        }, date.slice(5))
+        }, dates.length <= 24 && date.length === 2 ? date + '时' : date.slice(5))
         : null))
 
-      const paths = series.map((row, index) => {
-        const color = SERIES_COLORS[index % SERIES_COLORS.length]
-        const d = row.values.map((value, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
-        return h('g', { key: row.model },
-          h('path', {
-            d, fill: 'none', stroke: color, 'stroke-width': 2,
-            'stroke-linejoin': 'round', 'stroke-linecap': 'round',
-            'vector-effect': 'non-scaling-stroke',
-          }),
-          ...row.values.map((value, i) => h('circle', {
-            key: i, cx: x(i), cy: y(value), r: 2.6, fill: color,
-            'vector-effect': 'non-scaling-stroke',
-          }, h('title', null, `${row.model} · ${dates[i]} · ${fmt(value)} 墨点`))),
-        )
-      })
+      // 累计高度：第 i 层画在 cum[i] 与 cum[i+1] 之间
+      const colors = ordered.map((_, index) => SERIES_COLORS[index % SERIES_COLORS.length])
+      const cumulative = new Array(dates.length).fill(0)
+      const layers = []
+      const strokes = []
+      for (let s = 0; s < ordered.length; s += 1) {
+        const row = ordered[s]
+        const lower = [...cumulative]
+        for (let i = 0; i < dates.length; i += 1) cumulative[i] += row.values[i] ?? 0
+        const upper = [...cumulative]
+        const forward = upper.map((value, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`).join(' ')
+        const backward = lower.map((value, i) => `L${x(dates.length - 1 - i).toFixed(1)},${y(lower[dates.length - 1 - i]).toFixed(1)}`).join(' ')
+        layers.push(h('path', {
+          key: `a${row.model}`,
+          d: `${forward} ${backward} Z`,
+          fill: colors[s],
+          'fill-opacity': 0.55,
+          stroke: 'none',
+        }))
+        strokes.push(h('path', {
+          key: `l${row.model}`,
+          d: forward,
+          fill: 'none',
+          stroke: colors[s],
+          'stroke-width': 1.6,
+          'stroke-linejoin': 'round',
+          'vector-effect': 'non-scaling-stroke',
+        }))
+      }
 
       return h('div', null,
         h('div', { className: 'ink-line-wrap' },
@@ -677,22 +698,103 @@ window.__ModuleLoader__.load({
             style: { color: 'var(--dsw-alias-label-secondary)' },
           },
             ...gridLines,
-            ...paths,
+            ...layers,
+            ...strokes,
             ...xLabels,
           )),
         h('div', { className: 'ink-legend' },
-          ...series.map((row, index) => h('span', { className: 'ink-legend-item', key: row.model },
+          ...ordered.map((row, index) => h('span', { className: 'ink-legend-item', key: row.model },
             h('span', {
               className: 'ink-legend-dot',
-              style: { background: SERIES_COLORS[index % SERIES_COLORS.length] },
+              style: { background: colors[index] },
             }),
             row.model,
+            h('span', { style: { opacity: 0.7 } }, ' ' + fmt(totals[index])),
           )),
           data.restCount > 0
             ? h('span', { className: 'ink-legend-item' },
               `另有 ${data.restCount} 个模型合计 ${fmt(data.restCredits)} 墨点`)
             : null,
+          data.truncated === true
+            ? h('span', { className: 'ink-legend-item' },
+              `仅统计最近 ${data.sampleCount} 条请求`)
+            : null,
         ),
+      )
+    }
+
+    /**
+     * Donut chart for the model mix, with the sub-2% tail folded into 其他.
+     * @param {{items: Array<{model: string, credits: number}>}} props - ranked rows.
+     */
+    function Donut({ items }) {
+      const total = items.reduce((sum, row) => sum + (row.credits ?? 0), 0)
+      if (total <= 0) return h('div', { className: 'ink-empty-hint' }, '暂无数据')
+      const threshold = total * 0.02
+      const main = items.filter((row) => (row.credits ?? 0) >= threshold)
+      const rest = items.filter((row) => (row.credits ?? 0) < threshold)
+      const slices = [
+        ...main.map((row, index) => ({ label: row.model, value: row.credits ?? 0, color: SERIES_COLORS[index % SERIES_COLORS.length] })),
+        ...(rest.length === 0
+          ? []
+          : [{ label: '其他', value: rest.reduce((sum, row) => sum + (row.credits ?? 0), 0), color: '#9aa4b2' }]),
+      ]
+
+      const SIZE = 180
+      const R = 82
+      const r = 50
+      const cx = SIZE / 2
+      const cy = SIZE / 2
+      // A single slice spans the full circle, where start and end coincide and an
+      // arc path degenerates; a stroked ring is the exact equivalent.
+      if (slices.length === 1) {
+        return h('div', { style: { display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } },
+          h('svg', { width: SIZE, height: SIZE, viewBox: `0 0 ${SIZE} ${SIZE}`, role: 'img', 'aria-label': '模型墨点占比' },
+            h('circle', {
+              cx, cy, r: (R + r) / 2,
+              fill: 'none', stroke: slices[0].color, 'stroke-width': R - r,
+            }),
+            h('text', { x: cx, y: cy - 4, 'text-anchor': 'middle', 'font-size': 11, fill: 'currentColor', opacity: 0.6 }, '合计'),
+            h('text', { x: cx, y: cy + 14, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 640, fill: 'currentColor' }, fmt(total)),
+          ),
+          h('div', { className: 'ink-legend', style: { flexDirection: 'column', alignItems: 'flex-start', gap: '6px', maxWidth: '260px' } },
+            h('span', { className: 'ink-legend-item' },
+              h('span', { className: 'ink-legend-dot', style: { background: slices[0].color } }),
+              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '170px' } }, slices[0].label),
+              h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, '100%'),
+            )),
+        )
+      }
+
+      let angle = -Math.PI / 2
+      const arcs = slices.map((slice, index) => {
+        const span = (slice.value / total) * Math.PI * 2
+        const start = angle
+        const end = angle + span
+        angle = end
+        const large = span > Math.PI ? 1 : 0
+        const p = (radius, theta) => [cx + radius * Math.cos(theta), cy + radius * Math.sin(theta)]
+        const [x0, y0] = p(R, start)
+        const [x1, y1] = p(R, end)
+        const [x2, y2] = p(r, end)
+        const [x3, y3] = p(r, start)
+        const d = `M${x0.toFixed(2)},${y0.toFixed(2)} A${R},${R} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} L${x2.toFixed(2)},${y2.toFixed(2)} A${r},${r} 0 ${large} 0 ${x3.toFixed(2)},${y3.toFixed(2)} Z`
+        return h('path', { key: `${slice.label}-${index}`, d, fill: slice.color },
+          h('title', null, `${slice.label} · ${fmt(slice.value)} 墨点 · ${((slice.value / total) * 100).toFixed(1)}%`))
+      })
+
+      return h('div', { style: { display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap' } },
+        h('svg', { width: SIZE, height: SIZE, viewBox: `0 0 ${SIZE} ${SIZE}`, role: 'img', 'aria-label': '模型墨点占比' },
+          ...arcs,
+          h('text', { x: cx, y: cy - 4, 'text-anchor': 'middle', 'font-size': 11, fill: 'currentColor', opacity: 0.6 }, '合计'),
+          h('text', { x: cx, y: cy + 14, 'text-anchor': 'middle', 'font-size': 13, 'font-weight': 640, fill: 'currentColor' }, fmt(total)),
+        ),
+        h('div', { className: 'ink-legend', style: { flexDirection: 'column', alignItems: 'flex-start', gap: '6px', maxWidth: '260px' } },
+          ...slices.map((slice, index) => h('span', { className: 'ink-legend-item', key: `${slice.label}-${index}` },
+            h('span', { className: 'ink-legend-dot', style: { background: slice.color } }),
+            h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '170px' } }, slice.label),
+            h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, ((slice.value / total) * 100).toFixed(1) + '%'),
+          ))),
       )
     }
 
@@ -772,6 +874,34 @@ window.__ModuleLoader__.load({
       return { data, loading, error }
     }
 
+    /** Per-model aggregates for the same span. */
+    function useModelStats(days, reload) {
+      const [data, setData] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+
+      React.useEffect(() => {
+        let disposed = false
+        setLoading(true)
+        getJson(`/models?days=${days}&force=${reload}`)
+          .then((body) => {
+            if (disposed) return
+            setData(body?.stats ?? null)
+            setError(null)
+          })
+          .catch((problem) => {
+            if (disposed) return
+            setError(problem instanceof Error ? problem.message : String(problem))
+          })
+          .finally(() => {
+            if (!disposed) setLoading(false)
+          })
+        return () => { disposed = true }
+      }, [days, reload])
+
+      return { data, loading, error }
+    }
+
     /** Full-page dashboard, opened from the left sidebar above the workspace list. */
     function Dashboard() {
       const view = useSnapshot()
@@ -798,6 +928,7 @@ window.__ModuleLoader__.load({
       // The day chart is local (already mirrored); the model timeline and the
       // log table are server-side reads, so they follow the chosen span/filter.
       const timeline = useSeries(days, reload)
+      const modelStats = useModelStats(days, reload)
       const logs = useLogs({ page, pageSize, model, status, days, reload })
 
       const todayKey = dayKey()
@@ -864,8 +995,10 @@ window.__ModuleLoader__.load({
             : '—'),
         h('td', null, row.model ?? '—'),
         h('td', null, row.keyName ?? '—'),
+        h('td', { className: 'ink-num' }, fmt(row.promptTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.cacheTokens)),
         h('td', { className: 'ink-num' }, fmt(row.consumedCredits)),
-        h('td', { className: 'ink-num' }, fmt(row.totalTokens)),
         h('td', { className: 'ink-num' },
           row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
         h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
@@ -922,19 +1055,87 @@ window.__ModuleLoader__.load({
 
           h('div', { className: 'ink-dash-section' },
             h('div', { className: 'ink-toolbar' },
-              h('div', { className: 'ink-dash-h' }, '模型墨点趋势'),
+              h('div', { className: 'ink-dash-h' }, days === 1 ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
-                ...[7, 14, 30].map((span) => h('button', {
+                ...[[1, '今天'], [7, '7 天'], [14, '14 天'], [30, '30 天']].map(([span, label]) => h('button', {
                   key: span, type: 'button', 'data-on': days === span,
                   onClick: () => { setDays(span); setPage(1) },
-                }, span + ' 天'))),
+                }, label))),
             ),
             timeline.loading
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')
               : timeline.error
                 ? h('div', { className: 'ink-empty-hint ink-err' }, timeline.error)
-                : h(LineChart, { data: timeline.data ?? { dates: [], series: [] } }),
+                : h(AreaChart, { data: timeline.data ?? { dates: [], series: [] } }),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '模型用量分布',
+              h('span', { className: 'ink-dash-hint' },
+                modelStats.data
+                  ? (days === 1 ? '今天' : '近 ' + days + ' 天') + (modelStats.data.sampleCount > 0
+                    ? ' · 耗时基于最近 ' + modelStats.data.sampleCount + ' 条请求'
+                    : '')
+                  : '')),
+            modelStats.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : modelStats.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, modelStats.error)
+                : (modelStats.data?.models?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '暂无数据')
+                  : h('div', null,
+                    h(Donut, { items: modelStats.data.models }),
+                    h('table', { className: 'ink-table', style: { marginTop: '14px' } },
+                      h('thead', null, h('tr', null,
+                        h('th', null, '模型'),
+                        h('th', { style: { textAlign: 'right' } }, '请求数'),
+                        h('th', { style: { textAlign: 'right' } }, '输入 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '输出 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点'),
+                        h('th', { style: { textAlign: 'right' } }, '平均耗时'),
+                        h('th', { style: { textAlign: 'right' } }, 'Tokens/s'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点/请求'))),
+                      h('tbody', null,
+                        ...modelStats.data.models.map((row, index) => {
+                          const perRequest = row.requestCount > 0 ? (row.credits ?? 0) / row.requestCount : null
+                          return h('tr', { key: row.model ?? index },
+                            h('td', null,
+                              h('span', {
+                                className: 'ink-legend-dot',
+                                style: {
+                                  display: 'inline-block', marginRight: '6px',
+                                  background: SERIES_COLORS[index % SERIES_COLORS.length],
+                                },
+                              }),
+                              row.model),
+                            h('td', { className: 'ink-num' }, fmt(row.requestCount)),
+                            h('td', { className: 'ink-num' }, fmt(row.inputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.credits)),
+                            h('td', { className: 'ink-num' },
+                              row.avgDurationMs === null ? '—' : (row.avgDurationMs / 1000).toFixed(1) + 's'),
+                            h('td', { className: 'ink-num' },
+                              row.tokensPerSecond === null ? '—' : row.tokensPerSecond.toFixed(1)),
+                            h('td', { className: 'ink-num' }, perRequest === null ? '—' : perRequest.toFixed(2)),
+                          )
+                        }),
+                        h('tr', null,
+                          h('td', { style: { fontWeight: 600 } }, '总计'),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.requestCount ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.credits ?? 0), 0))),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                        ),
+                      )),
+                  ),
           ),
 
           h('div', { className: 'ink-dash-section' },
@@ -971,7 +1172,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, '用量明细',
                 h('span', { className: 'ink-dash-hint' },
-                  '近 ' + days + ' 天' + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
+                  (days === 1 ? '今天' : '近 ' + days + ' 天') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
               h('span', { className: 'ink-grow' }),
               h('select', {
                 className: 'ink-sel', value: model,
@@ -998,8 +1199,10 @@ window.__ModuleLoader__.load({
                       h('th', null, '时间'),
                       h('th', null, '模型'),
                       h('th', null, 'Key'),
+                      h('th', { style: { textAlign: 'right' } }, '输入'),
+                      h('th', { style: { textAlign: 'right' } }, '输出'),
+                      h('th', { style: { textAlign: 'right' } }, '缓存'),
                       h('th', { style: { textAlign: 'right' } }, '墨点'),
-                      h('th', { style: { textAlign: 'right' } }, 'Token'),
                       h('th', { style: { textAlign: 'right' } }, '耗时'),
                       h('th', null, '状态'))),
                     h('tbody', null, logRows)),
