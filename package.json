@@ -1,6 +1,6 @@
 {
   "name": "@dyapple/dsh-inkstone-usage",
-  "version": "0.1.0-alpha.14",
+  "version": "0.1.0-alpha.15",
   "description": "端砚墨点用量：在输入框下方常驻显示书生·端砚（Intern InkStone）墨点余额与 5 小时 / 7 天窗口用量，按间隔把平台结果合并进本地镜像。",
   "type": "module",
   "main": "index.js",
@@ -16,7 +16,7 @@
     "index.js",
     "client.js",
     "lib/*.mjs",
-    "bin/*.mjs",
+    "bin/*",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
