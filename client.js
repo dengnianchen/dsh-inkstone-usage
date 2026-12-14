@@ -1000,7 +1000,10 @@ window.__ModuleLoader__.load({
       const remaining = state?.balance?.remainingCredits ?? null
       const packages = Array.isArray(state?.packages) ? state.packages : []
       const total = packages.reduce((sum, pkg) => sum + (pkg.totalCredits ?? 0), 0) || null
-      const ratio = percentOf(total !== null && remaining !== null ? total - remaining : null, total)
+      // 进度条表示「还剩多少」，所以宽度用剩余占比；颜色仍按已用占比判断
+      // ——剩得越少越该报警，而不是占得越多。
+      const remainingRatio = percentOf(remaining, total)
+      const usedRatio = remainingRatio === null ? null : 100 - remainingRatio
 
       const tpmPct = (data) => {
         const buckets = data?.buckets ?? []
@@ -1048,8 +1051,8 @@ window.__ModuleLoader__.load({
             ),
             h('div', { className: 'ink-bar', style: { margin: '6px 0 8px' } },
               h('div', {
-                className: 'ink-bar-fill' + (toneOf(ratio) === '' ? '' : ' ink-bar-fill' + toneOf(ratio)),
-                style: { width: (ratio ?? 0) + '%' },
+                className: 'ink-bar-fill' + (toneOf(usedRatio) === '' ? '' : ' ink-bar-fill' + toneOf(usedRatio)),
+                style: { width: (remainingRatio ?? 0) + '%' },
               })),
             h('div', { className: 'ink-side-chart-wrap' },
               h(MiniRates, { data: rates.data }),
