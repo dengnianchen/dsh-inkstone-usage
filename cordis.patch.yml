@@ -18,9 +18,10 @@
 #                      default: "<DSH_HOME>/inkstone-usage"
 #   timeoutMs          per-request timeout, 1s–2min; default: 12000
 #   enabled            false pauses every poll; default: true
-#   schedule           "host" keeps the in-process timers; "cron" syncs once on
-#                      activation and leaves the clock to bin/sync.mjs;
-#                      default: "host"
+#   schedule           "cron" (default) syncs once on activation and leaves the
+#                      clock to bin/sync.mjs, so one machine has a single writer
+#                      no matter how many DSH instances run. "host" keeps the
+#                      in-process timers and is only correct with one instance.
 - insert:
     - id: inkstone-usage
       name: '@dyapple/dsh-inkstone-usage'
