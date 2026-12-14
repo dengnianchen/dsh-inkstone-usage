@@ -152,7 +152,16 @@ if (args.json === true) {
 }
 
 if (state.lastSync?.kind === 'no-credential') {
-  process.stderr.write('[inkstone] 没有可用的墨点 token\n')
+  // The token lives in the credential store of ONE DSH home. A cron entry that
+  // points at a different DSH_HOME finds nothing, so name the exact place to
+  // look instead of only reporting the symptom.
+  process.stderr.write(
+    `[inkstone] 在 ${dshHome} 里没有找到凭据 ${config.tokenRef}\n`
+    + `  1) 打开使用这个 DSH_HOME 的 DSH 页面 → 设置 → 端砚墨点 → 填入 uaa-token\n`
+    + `  2) 或临时：export ${config.tokenRef}=...\n`
+    + `  当前查询的凭据文件：${join(dshHome, '.credentials.yaml')}\n`
+    + `  注意：INKSTONE_API_KEY 之类是模型调用用的 sk- key，不能当这里的 token。\n`,
+  )
   process.exit(2)
 }
 if (state.lastSync?.ok !== true) {
