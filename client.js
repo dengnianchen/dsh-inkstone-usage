@@ -18,7 +18,6 @@ window.__ModuleLoader__.load({
   id: '@dyapple/dsh-inkstone-usage',
   factory(require) {
     const React = require('react')
-    const { createPortal } = require('react-dom')
     const h = React.createElement
 
     /** Host route prefix registered by index.js. */
@@ -261,11 +260,6 @@ window.__ModuleLoader__.load({
 .ink-cell-label{font-size:10.5px;color:var(--dsw-alias-label-secondary);margin-bottom:2px}
 .ink-cell-value{font-size:13px;font-weight:640;font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-primary)}
 .ink-section{margin-top:12px;display:flex;align-items:baseline;gap:6px;font-size:11.5px;color:var(--dsw-alias-label-secondary);font-weight:600}
-.ink-days{display:flex;align-items:flex-end;gap:4px;height:44px;margin-top:6px}
-.ink-day{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%}
-.ink-day-bar{width:100%;border-radius:3px 3px 0 0;background:var(--dsw-alias-brand-primary);opacity:.75;min-height:2px}
-.ink-day-bar-today{opacity:1}
-.ink-day-label{font-size:9.5px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ink-logs{display:flex;flex-direction:column;gap:2px;margin-top:6px}
 .ink-log{display:flex;align-items:baseline;gap:6px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .ink-log-model{color:var(--dsw-alias-label-primary);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -299,13 +293,27 @@ window.__ModuleLoader__.load({
 .ink-table td{padding:7px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1);vertical-align:middle}
 .ink-table tr:last-child td{border-bottom:none}
 .ink-num{font-variant-numeric:tabular-nums;text-align:right}
-.ink-dash-trend{display:flex;align-items:flex-end;gap:6px;height:120px;padding-top:6px}
-.ink-dash-day{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
-.ink-dash-bar{width:100%;border-radius:4px 4px 0 0;background:var(--dsw-alias-brand-primary);opacity:.8;min-height:2px}
-.ink-dash-bar-today{opacity:1}
-.ink-dash-day-label{font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ink-settings{display:flex;flex-direction:column;gap:18px;padding:2px 2px 24px;color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.6}
+.ink-settings .ink-dash-inner{gap:18px}
+.ink-settings .ink-dash-section{gap:8px}
+.ink-side{box-sizing:border-box;width:100%;padding:8px 10px;border-top:.5px solid var(--dsw-alias-border-l1)}
+.ink-side-head{display:flex;align-items:center;gap:6px;width:100%;padding:0 0 5px;border:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
+.ink-side-title{font-weight:640}
+.ink-side-status{font-size:10.5px;color:var(--dsw-alias-label-secondary)}
+.ink-side-value{display:flex;align-items:baseline;gap:2px;font-variant-numeric:tabular-nums}
+.ink-side-num{font-size:16px;font-weight:670;letter-spacing:-.01em}
+.ink-side-unit{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ink-side-note{font-size:10.5px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+.ink-side-chart-wrap{margin-top:2px}
+.ink-side-chart{display:block;width:100%;color:var(--dsw-alias-label-secondary)}
+.ink-side-legend{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ink-rail{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;padding:6px 0;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:9.5px;cursor:pointer}
+.ink-rail:hover{background:var(--dsw-alias-bg-layer-2)}
+.ink-rail-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-success-primary)}
+.ink-rail-dot-hot{background:var(--dsw-alias-state-warn-primary)}
+.ink-rail-num{font-variant-numeric:tabular-nums}
 .ink-rate-head{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
 .ink-rate-title{font-size:11.5px;color:var(--dsw-alias-label-primary);font-weight:600}
 .ink-rate-peak{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
@@ -328,6 +336,8 @@ window.__ModuleLoader__.load({
 .ink-line-svg{display:block;width:100%;height:auto}
 .ink-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .ink-legend-item{display:inline-flex;align-items:center;gap:5px}
+.ink-hot{color:var(--dsw-alias-state-error-primary);font-weight:600}
+.ink-warm{color:var(--dsw-alias-state-warn-primary);font-weight:600}
 .ink-legend-dot{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
 .ink-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .ink-seg{display:inline-flex;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;overflow:hidden}
@@ -337,9 +347,6 @@ window.__ModuleLoader__.load({
 .ink-seg button[data-on=true]{background:var(--dsw-alias-brand-primary);color:#fff}
 .ink-sel{padding:4px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
 .ink-pager{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
-.ink-synclog{display:flex;flex-direction:column;gap:2px;font-size:11.5px}
-.ink-syncrow{display:flex;align-items:baseline;gap:10px;padding:3px 0;border-bottom:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary)}
-.ink-syncrow:last-child{border-bottom:none}
 .ink-empty-hint{font-size:11.5px;color:var(--dsw-alias-label-secondary);padding:12px 0}
 .ink-status-bad{color:var(--dsw-alias-state-error-primary)}
 `
@@ -383,26 +390,6 @@ window.__ModuleLoader__.load({
           })),
         reset === '' ? null : h('div', { className: 'ink-sub', style: { marginTop: '2px' } }, reset),
       )
-    }
-
-    /** Seven-day column chart built from the locally mirrored day series. */
-    function WeekBars({ days }) {
-      const today = dayKey()
-      const keys = []
-      for (let index = 6; index >= 0; index -= 1) keys.push(shiftDay(today, -index))
-      const values = keys.map((key) => {
-        const row = days?.[key]
-        return { key, value: Number.isFinite(row?.consumedCredits) ? row.consumedCredits : 0 }
-      })
-      const max = Math.max(1, ...values.map((item) => item.value))
-      return h('div', { className: 'ink-days' },
-        ...values.map((item) => h('div', { className: 'ink-day', key: item.key, title: `${item.key} · ${fmt(item.value)} 墨点` },
-          h('div', {
-            className: `ink-day-bar ${item.key === today ? 'ink-day-bar-today' : ''}`.trim(),
-            style: { height: `${Math.max(3, (item.value / max) * 100)}%` },
-          }),
-          h('div', { className: 'ink-day-label' }, item.key.slice(8)),
-        )))
     }
 
     /** Token input used when no credential is configured. */
@@ -453,159 +440,6 @@ window.__ModuleLoader__.load({
         error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
       )
     }
-
-    /** The expanded panel. */
-    function Panel({ view, onClose, anchor }) {
-      const snapshot = view.snapshot
-      const state = snapshot?.state
-      const health = healthOf(snapshot)
-      const [now, setNow] = React.useState(() => Date.now())
-      const [busy, setBusy] = React.useState(false)
-      const [error, setError] = React.useState(null)
-      const [editing, setEditing] = React.useState(false)
-      const box = React.useRef(null)
-
-      // A 5s tick keeps the reset countdown honest without re-rendering the
-      // whole popover (and its accessibility subtree) every second.
-      React.useEffect(() => {
-        const timer = setInterval(() => setNow(Date.now()), 5000)
-        return () => clearInterval(timer)
-      }, [])
-
-      React.useEffect(() => {
-        const onPointerDown = (event) => {
-          const chip = anchor.current
-          if (box.current?.contains(event.target)) return
-          if (chip?.contains(event.target)) return
-          onClose()
-        }
-        const onKeyDown = (event) => {
-          if (event.key === 'Escape') onClose()
-        }
-        document.addEventListener('pointerdown', onPointerDown, true)
-        document.addEventListener('keydown', onKeyDown)
-        return () => {
-          document.removeEventListener('pointerdown', onPointerDown, true)
-          document.removeEventListener('keydown', onKeyDown)
-        }
-      }, [onClose, anchor])
-
-      const rect = anchor.current?.getBoundingClientRect()
-      const style = {
-        left: `${Math.max(8, Math.min(rect ? rect.left : 16, window.innerWidth - 352))}px`,
-        bottom: `${Math.max(8, window.innerHeight - (rect ? rect.top : window.innerHeight) + 8)}px`,
-      }
-
-      const sync = async () => {
-        setBusy(true)
-        setError(null)
-        try {
-          await view.refresh(true)
-        } catch (problem) {
-          setError(problem instanceof Error ? problem.message : String(problem))
-        } finally {
-          setBusy(false)
-        }
-      }
-
-      const credential = state?.credential ?? { configured: false }
-      const windowsEnabled = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
-      const balance = state?.balance
-      const packages = Array.isArray(state?.packages) ? state.packages : []
-      const today = state?.today
-      const remaining = balance?.remainingCredits ?? null
-
-      const body = credential.configured !== true || editing
-        ? h(TokenForm, { onSaved: async () => { setEditing(false); await view.refresh(true) } })
-        : h(React.Fragment, null,
-          h('div', { className: 'ink-hero' },
-            h('span', { className: 'ink-hero-num' }, fmt(remaining)),
-            h('span', { className: 'ink-hero-unit' }, '剩余墨点'),
-            packages.length === 0 ? null : h('span', { className: 'ink-grow' }),
-            packages.length === 0
-              ? null
-              : h('span', { className: 'ink-hero-unit' }, `${packages.length} 个墨点包`),
-          ),
-          windowsEnabled
-            ? h(React.Fragment, null,
-              h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now }),
-              h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now }))
-            : h('div', { className: 'ink-sub', style: { margin: '2px 0 8px' } }, '该账号没有 5 小时 / 7 天限速窗口'),
-          h('div', { className: 'ink-grid' },
-            h('div', { className: 'ink-cell' },
-              h('div', { className: 'ink-cell-label' }, '今日墨点'),
-              h('div', { className: 'ink-cell-value' }, fmt(today?.consumedCredits ?? null))),
-            h('div', { className: 'ink-cell' },
-              h('div', { className: 'ink-cell-label' }, '今日请求'),
-              h('div', { className: 'ink-cell-value' }, fmt(today?.requestCount ?? null))),
-            h('div', { className: 'ink-cell' },
-              h('div', { className: 'ink-cell-label' }, '今日 Token'),
-              h('div', { className: 'ink-cell-value' }, fmt(today?.totalTokens ?? null))),
-          ),
-          packages.length === 0
-            ? null
-            : h(React.Fragment, null,
-              h('div', { className: 'ink-section' }, '墨点包'),
-              h('div', { className: 'ink-logs' },
-                ...packages.slice(0, 4).map((pkg, index) => h('div', { className: 'ink-log', key: pkg.id ?? index },
-                  h('span', { className: 'ink-log-model', title: pkg.name ?? '' }, pkg.name ?? '墨点包'),
-                  h('span', { className: 'ink-grow' }),
-                  h('span', { className: 'ink-log-credit' }, `${fmt(pkg.remainingCredits)} / ${fmt(pkg.totalCredits)}`),
-                ))))
-          ,
-          h('div', { className: 'ink-section' }, '近 7 天墨点'),
-          h(WeekBars, { days: state?.days ?? {} }),
-          Array.isArray(state?.logs) && state.logs.length > 0
-            ? h(React.Fragment, null,
-              h('div', { className: 'ink-section' }, '最近请求'),
-              h('div', { className: 'ink-logs' },
-                ...state.logs.slice(0, 4).map((row, index) => h('div', { className: 'ink-log', key: `${row.id ?? index}` },
-                  h('span', { className: 'ink-log-model' }, row.model ?? '未知模型'),
-                  h('span', { className: 'ink-grow' }),
-                  h('span', { className: 'ink-log-credit' }, fmt(row.consumedCredits)),
-                  h('span', null, clock(row.createdAt)),
-                ))))
-            : null,
-          state?.lastSync?.ok === false
-            ? h('div', { className: 'ink-note ink-err' }, `同步失败：${state.lastSync.message ?? state.lastSync.kind ?? '未知原因'}`)
-            : null,
-        )
-
-      return createPortal(h('div', { className: 'ink-panel', style, ref: box, role: 'dialog', 'aria-label': '端砚墨点用量' },
-        h('style', null, CSS),
-        h('div', { className: 'ink-head' },
-          h('span', { className: `ink-dot ink-dot-${health.tone}`.replace('ink-dot-idle', 'ink-dot') }),
-          h('span', { className: 'ink-title' }, '端砚墨点'),
-          h('span', { className: 'ink-sub' }, health.label),
-          h('span', { className: 'ink-grow' }),
-          credential.configured === true && editing === false
-            ? h('button', { className: 'ink-icon-btn', type: 'button', title: '更换 token', onClick: () => setEditing(true) }, '⚙')
-            : null,
-          h('button', { className: 'ink-icon-btn', type: 'button', title: '关闭', onClick: onClose, 'aria-label': '关闭' }, '×'),
-        ),
-        body,
-        h('div', { className: 'ink-foot' },
-          h('span', { className: 'ink-sub' }, state?.lastSync ? `更新于 ${since(state.lastSync.at)}` : '尚未同步'),
-          h('span', { className: 'ink-grow' }),
-          h('button', { className: 'ink-btn', type: 'button', disabled: busy || credential.configured !== true, onClick: sync },
-            busy ? '同步中…' : '立即同步'),
-        ),
-        error === null ? null : h('div', { className: 'ink-note ink-err' }, error),
-      ), document.body)
-    }
-
-    /** One `5h 32%` tag in the chip; colour follows the same thresholds as the bars. */
-    function PercentTag({ label, percent }) {
-      const tone = toneOf(percent)
-      const className = tone === '' ? 'ink-chip-pct' : `ink-chip-${tone.slice(1)}`
-      return h(React.Fragment, null,
-        h('span', { className: 'ink-sep' }),
-        h('span', { className: className, title: `${label} 窗口已用 ${percent.toFixed(0)}%` }, `${label} ${percent.toFixed(0)}%`),
-      )
-    }
-
-    /** Series palette: readable on both themes, no theme token needed. */
-    const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
 
     /**
      * Stacked area chart drawn as plain SVG.
@@ -959,6 +793,9 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Series palette: readable on both themes, no theme token needed. */
+    const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
+
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
     function PanelIcon() {
       return h('svg', { width: 16, height: 16, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
@@ -1091,6 +928,251 @@ window.__ModuleLoader__.load({
       return { data, loading, error }
     }
 
+    /**
+     * Miniature TPM / RPM line chart for the sidebar foot.
+     *
+     * Both series are normalised to their own limit, so one 0–100 % axis can show
+     * "am I near the ceiling" for two quantities that differ by four orders of
+     * magnitude. The dashed line is 100 % — the platform limit.
+     */
+    function MiniRates({ data, width = 236, height = 46 }) {
+      const buckets = data?.buckets ?? []
+      if (buckets.length < 2 || (data?.tpmLimit === null && data?.rpmLimit === null)) {
+        return h('div', { className: 'ink-side-note' }, '限额未知')
+      }
+      const PAD = 2
+      const innerW = width - PAD * 2
+      const innerH = height - PAD * 2
+      const pct = (value, limit) => (limit !== null && limit > 0 ? (value / limit) * 100 : 0)
+      const tpm = buckets.map((bucket) => pct(bucket.tokens, data.tpmLimit))
+      const rpm = buckets.map((bucket) => pct(bucket.requests, data.rpmLimit))
+      const peak = Math.max(100, ...tpm, ...rpm)
+      const x = (index) => PAD + (index / (buckets.length - 1)) * innerW
+      const y = (value) => PAD + innerH - (value / peak) * innerH
+      const path = (values) => values
+        .map((value, index) => `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${y(value).toFixed(1)}`)
+        .join(' ')
+
+      return h('svg', {
+        className: 'ink-side-chart', width: '100%', height, viewBox: `0 0 ${width} ${height}`,
+        preserveAspectRatio: 'none', role: 'img', 'aria-label': '近 1 小时 TPM / RPM 占限额比例',
+      },
+        h('line', {
+          x1: PAD, x2: width - PAD, y1: y(100), y2: y(100),
+          stroke: 'currentColor', 'stroke-width': 1, 'stroke-dasharray': '3 3', opacity: 0.45,
+          'vector-effect': 'non-scaling-stroke',
+        }),
+        h('path', {
+          d: path(tpm), fill: 'none', stroke: SERIES_COLORS[0], 'stroke-width': 1.4,
+          'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
+        }),
+        h('path', {
+          d: path(rpm), fill: 'none', stroke: SERIES_COLORS[1], 'stroke-width': 1.4,
+          'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
+        }),
+      )
+    }
+
+    /**
+     * Sidebar-foot summary: credit balance plus the recent TPM / RPM shape.
+     *
+     * The composer chip this replaces was scoped to one conversation, but credit
+     * and rate limits are account-wide — they belong to the shell, not a Session.
+     * @param {{wide: boolean, onOpen: () => void}} props - owner row state and the panel opener.
+     */
+    function SidebarSummary({ wide, onOpen }) {
+      const view = useSnapshot()
+      const state = view.snapshot?.state
+      const health = healthOf(view.snapshot)
+      const rates = useRates(60, 0)
+
+      const credential = state?.credential ?? { configured: false }
+      const remaining = state?.balance?.remainingCredits ?? null
+      const packages = Array.isArray(state?.packages) ? state.packages : []
+      const total = packages.reduce((sum, pkg) => sum + (pkg.totalCredits ?? 0), 0) || null
+      const ratio = percentOf(total !== null && remaining !== null ? total - remaining : null, total)
+
+      const tpmPct = (data) => {
+        const buckets = data?.buckets ?? []
+        if (buckets.length === 0 || data?.tpmLimit === null) return null
+        return Math.max(...buckets.map((bucket) => (bucket.tokens / data.tpmLimit) * 100))
+      }
+      const rpmPct = (data) => {
+        const buckets = data?.buckets ?? []
+        if (buckets.length === 0 || data?.rpmLimit === null) return null
+        return Math.max(...buckets.map((bucket) => (bucket.requests / data.rpmLimit) * 100))
+      }
+      const tpmPeak = tpmPct(rates.data)
+      const rpmPeak = rpmPct(rates.data)
+      const nearLimit = Math.max(tpmPeak ?? 0, rpmPeak ?? 0) >= 70
+
+      if (!wide) {
+        // Collapsed rail: one glyph, tooltip carries the number.
+        return h('button', {
+          className: 'ink-rail', type: 'button', onClick: onOpen,
+          title: credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置',
+        },
+          h('span', { className: 'ink-rail-dot ' + (nearLimit ? 'ink-rail-dot-hot' : '') }),
+          credential.configured === true ? h('span', { className: 'ink-rail-num' }, fmt(remaining)) : h('span', { className: 'ink-rail-num' }, '—'),
+        )
+      }
+
+      return h('div', { className: 'ink-side' },
+        h('style', null, CSS),
+        h('button', {
+          className: 'ink-side-head', type: 'button', onClick: onOpen,
+          title: '打开端砚墨点看板',
+        },
+          h('span', { className: 'ink-dot ink-dot-' + health.tone }),
+          h('span', { className: 'ink-side-title' }, '端砚墨点'),
+          h('span', { className: 'ink-grow' }),
+          h('span', { className: 'ink-side-status' }, health.label),
+        ),
+
+        credential.configured !== true
+          ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
+          : h(React.Fragment, null,
+            h('div', { className: 'ink-side-value' },
+              h('span', { className: 'ink-side-num' }, fmt(remaining)),
+              h('span', { className: 'ink-side-unit' }, total === null ? '剩余墨点' : ' / ' + fmt(total)),
+            ),
+            h('div', { className: 'ink-bar', style: { margin: '6px 0 8px' } },
+              h('div', {
+                className: 'ink-bar-fill' + (toneOf(ratio) === '' ? '' : ' ink-bar-fill' + toneOf(ratio)),
+                style: { width: (ratio ?? 0) + '%' },
+              })),
+            h('div', { className: 'ink-side-chart-wrap' },
+              h(MiniRates, { data: rates.data }),
+              h('div', { className: 'ink-side-legend' },
+                h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
+                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
+                  'TPM ' + (tpmPeak === null ? '—' : tpmPeak.toFixed(0) + '%')),
+                h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
+                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
+                  'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
+                h('span', { className: 'ink-grow' }),
+                h('span', null, '近 1 小时'),
+              )),
+          ),
+      )
+    }
+
+    /**
+     * Settings page: the credential form plus the recent sync runs.
+     *
+     * Both moved here because they are account-level configuration and health,
+     * not something to keep inside the dashboard or a conversation.
+     */
+    function SettingsPanel() {
+      const view = useSnapshot()
+      const state = view.snapshot?.state
+      const health = healthOf(view.snapshot)
+      const credential = state?.credential ?? { configured: false }
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const [editing, setEditing] = React.useState(false)
+
+      const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
+      const config = view.snapshot?.config
+
+      const sync = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+          await view.refresh(true)
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const rows = history.slice(0, 20).map((row, index) => h('tr', { key: row.at ?? index },
+        h('td', { className: 'ink-num' },
+          new Date(row.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })),
+        h('td', { className: row.ok ? 'ink-status-ok' : 'ink-status-bad' }, row.ok ? '成功' : '失败'),
+        h('td', { className: 'ink-num' }, (row.ms ?? 0) + ' ms'),
+        h('td', null, row.full ? '全量' : '增量'),
+        h('td', null, row.ok
+          ? Object.keys(row.report ?? {}).filter((key) => row.report[key] === 'ok').join(' · ')
+          : (row.message ?? row.kind ?? '')),
+      ))
+
+      return h('div', { className: 'ink-settings' },
+        h('style', null, CSS),
+        h('div', { className: 'ink-dash-inner' },
+          h('div', { className: 'ink-dash-head' },
+            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
+            h('span', { className: 'ink-dash-meta' },
+              state?.lastSync ? '已同步 · 更新于 ' + since(state.lastSync.at) : '尚未同步'),
+            h('span', { className: 'ink-grow' }),
+            h('button', {
+              className: 'ink-btn', type: 'button',
+              disabled: busy || credential.configured !== true,
+              onClick: sync,
+            }, busy ? '同步中…' : '立即同步'),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '登录凭据',
+              h('span', { className: 'ink-dash-hint' }, '只存在本机 DSH 凭据库，不写入配置文件')),
+            credential.configured === true && editing === false
+              ? h('div', { className: 'ink-dash-meta' },
+                '已配置' + (credential.source ? '（来源：' + credential.source + '）' : ''),
+                credential.expired === true ? ' · 登录态已失效' : '',
+                ' ',
+                h('button', {
+                  className: 'ink-btn', type: 'button', style: { marginLeft: '8px' },
+                  onClick: () => setEditing(true),
+                }, '更换 token'))
+              : h(TokenForm, {
+                onSaved: async () => {
+                  setEditing(false)
+                  await view.refresh(true)
+                },
+              }),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '同步',
+              h('span', { className: 'ink-dash-hint' },
+                state?.lastSync ? '上次 ' + since(state.lastSync.at) + ' · ' + (state.lastSync.ms ?? 0) + ' ms' : '尚未同步')),
+            config === undefined
+              ? null
+              : h('table', { className: 'ink-table' },
+                h('tbody', null,
+                  h('tr', null, h('td', { style: { width: '120px' } }, '调度'), h('td', null,
+                    config.schedule === 'cron' ? '系统 cron' : '宿主自轮询')),
+                  h('tr', null, h('td', null, '轮询间隔'), h('td', null,
+                    (config.refreshMs / 1000) + ' 秒 / ' + (config.summaryRefreshMs / 1000) + ' 秒（全量）')),
+                  h('tr', null, h('td', null, '接口地址'), h('td', null, config.baseUrl ?? '—')),
+                  h('tr', null, h('td', null, '凭据引用'), h('td', null, config.tokenRef ?? '—')),
+                  h('tr', null, h('td', null, '本地记录'), h('td', null,
+                    (state?.storeRows ?? 0) + ' 条 · ' + (config.dataDir ?? '') + '/logs.jsonl')),
+                )),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '最近同步记录',
+              h('span', { className: 'ink-dash-hint' }, '最近 ' + Math.min(20, history.length) + ' 次')),
+            history.length === 0
+              ? h('div', { className: 'ink-empty-hint' }, '还没有同步记录')
+              : h('table', { className: 'ink-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, '时间'), h('th', null, '结果'), h('th', { style: { textAlign: 'right' } }, '耗时'),
+                  h('th', null, '范围'), h('th', null, '明细'))),
+                h('tbody', null, rows)),
+          ),
+
+          state?.lastSync?.ok === false
+            ? h('div', { className: 'ink-dash-meta ink-err' },
+              '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
+            : null,
+          error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
+        ),
+      )
+    }
+
     /** Full-page dashboard, opened from the left sidebar above the workspace list. */
     function Dashboard() {
       const view = useSnapshot()
@@ -1110,9 +1192,7 @@ window.__ModuleLoader__.load({
       const packages = Array.isArray(state?.packages) ? state.packages : []
       const today = state?.today
       const range = state?.range
-      const days_ = state?.days ?? {}
       const hasWindow = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
-      const syncHistory = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
 
       // The day chart is local (already mirrored); the model timeline and the
       // log table are server-side reads, so they follow the chosen span/filter.
@@ -1121,16 +1201,6 @@ window.__ModuleLoader__.load({
       const [rateMinutes, setRateMinutes] = React.useState(60)
       const rates = useRates(rateMinutes, reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
-
-      const todayKey = dayKey()
-      const trendDays = []
-      for (let index = 13; index >= 0; index -= 1) trendDays.push(shiftDay(todayKey, -index))
-      const trendValues = trendDays.map((key) => ({
-        key,
-        value: Number.isFinite(days_[key]?.consumedCredits) ? days_[key].consumedCredits : 0,
-      }))
-      const trendMax = Math.max(1, ...trendValues.map((item) => item.value))
-      const trendTotal = trendValues.reduce((sum, item) => sum + item.value, 0)
 
       const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
       const totalPages = logs.data ? Math.max(1, Math.ceil(logs.data.total / logs.data.pageSize)) : 1
@@ -1168,17 +1238,6 @@ window.__ModuleLoader__.load({
         h('td', null, statusLabel(pkg.status)),
       ))
 
-      const trendBars = trendValues.map((item) => h('div', {
-        className: 'ink-dash-day', key: item.key,
-        title: item.key + ' · ' + fmt(item.value) + ' 墨点',
-      },
-        h('div', {
-          className: ('ink-dash-bar ' + (item.key === todayKey ? 'ink-dash-bar-today' : '')).trim(),
-          style: { height: Math.max(2, (item.value / trendMax) * 100) + '%' },
-        }),
-        h('div', { className: 'ink-dash-day-label' }, item.key.slice(5)),
-      ))
-
       const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', { key: row.id ?? index },
         h('td', { className: 'ink-num' },
           row.createdAt
@@ -1194,17 +1253,6 @@ window.__ModuleLoader__.load({
           row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
         h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
           row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
-      ))
-
-      const syncRows = syncHistory.slice(0, 8).map((row, index) => h('div', { className: 'ink-syncrow', key: row.at ?? index },
-        h('span', { style: { width: '128px', flex: '0 0 auto' } },
-          new Date(row.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })),
-        h('span', { className: row.ok ? 'ink-status-ok' : 'ink-status-bad', style: { width: '42px', flex: '0 0 auto' } },
-          row.ok ? '成功' : '失败'),
-        h('span', { style: { width: '58px', flex: '0 0 auto' } }, (row.ms ?? 0) + 'ms'),
-        h('span', { style: { width: '36px', flex: '0 0 auto' } }, row.full ? '全量' : '增量'),
-        h('span', { className: 'ink-grow', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-          row.ok ? Object.keys(row.report ?? {}).filter((key) => row.report[key] === 'ok').join(' · ') : (row.message ?? row.kind ?? '')),
       ))
 
       return h('div', { className: 'ink-dash' },
@@ -1225,7 +1273,8 @@ window.__ModuleLoader__.load({
           ),
 
           credential.configured !== true
-            ? h(TokenForm, { onSaved: async () => { await view.refresh(true) } })
+            ? h('div', { className: 'ink-dash-meta' },
+              '还没有配置 token，请到「设置 → 端砚墨点」里填写。')
             : null,
 
           h('div', { className: 'ink-dash-cards' },
@@ -1410,9 +1459,349 @@ window.__ModuleLoader__.load({
           ),
 
           h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '本地镜像 · 近 14 天总量',
-              h('span', { className: 'ink-dash-hint' }, '合计 ' + fmt(trendTotal))),
-            h('div', { className: 'ink-dash-trend' }, trendBars),
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, '用量明细',
+                h('span', { className: 'ink-dash-hint' },
+                  (logs.data?.spanLabel ?? '') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
+              h('span', { className: 'ink-grow' }),
+              h('select', {
+                className: 'ink-sel', value: model,
+                onChange: (event) => { setModel(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部模型'),
+                ...modelOptions.map((name) => h('option', { key: name, value: name }, name))),
+              h('select', {
+                className: 'ink-sel', value: status,
+                onChange: (event) => { setStatus(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部状态'),
+                h('option', { value: 'SUCCEEDED' }, '成功'),
+                h('option', { value: 'FAILED' }, '失败')),
+            ),
+            logs.loading && logs.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : logs.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, logs.error)
+                : (logs.data?.rows?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '没有符合条件的记录')
+                  : h('table', { className: 'ink-table' },
+                    h('thead', null, h('tr', null,
+                      h('th', null, '时间'),
+                      h('th', null, '模型'),
+                      h('th', null, 'Key'),
+                      h('th', { style: { textAlign: 'right' } }, '输入'),
+                      h('th', { style: { textAlign: 'right' } }, '输出'),
+                      h('th', { style: { textAlign: 'right' } }, '缓存'),
+                      h('th', { style: { textAlign: 'right' } }, '墨点'),
+                      h('th', { style: { textAlign: 'right' } }, '耗时'),
+                      h('th', null, '状态'))),
+                    h('tbody', null, logRows)),
+            h('div', { className: 'ink-pager' },
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page <= 1 || logs.loading,
+                onClick: () => setPage((value) => Math.max(1, value - 1)),
+              }, '上一页'),
+              h('span', null, '第 ' + page + ' / ' + totalPages + ' 页'),
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page >= totalPages || logs.loading,
+                onClick: () => setPage((value) => Math.min(totalPages, value + 1)),
+              }, '下一页'),
+              logs.loading ? h('span', null, '载入中…') : null,
+            ),
+          ),
+
+          state?.lastSync?.ok === false
+            ? h('div', { className: 'ink-dash-meta ink-err' },
+              '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
+            : null,
+          error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
+        ),
+      )
+    }
+
+    /** Full-page dashboard, opened from the left sidebar above the workspace list. */
+    function Dashboard() {
+      const view = useSnapshot()
+      const snapshot = view.snapshot
+      const state = snapshot?.state
+      const health = healthOf(snapshot)
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const [span, setSpan] = React.useState('14d')
+      const [reload, setReload] = React.useState(0)
+      const [page, setPage] = React.useState(1)
+      const [pageSize] = React.useState(20)
+      const [model, setModel] = React.useState('')
+      const [status, setStatus] = React.useState('')
+
+      const credential = state?.credential ?? { configured: false }
+      const packages = Array.isArray(state?.packages) ? state.packages : []
+      const today = state?.today
+      const range = state?.range
+      const hasWindow = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
+
+      // The day chart is local (already mirrored); the model timeline and the
+      // log table are server-side reads, so they follow the chosen span/filter.
+      const timeline = useSeries(span, reload)
+      const modelStats = useModelStats(span, reload)
+      const [rateMinutes, setRateMinutes] = React.useState(60)
+      const rates = useRates(rateMinutes, reload)
+      const logs = useLogs({ page, pageSize, model, status, span, reload })
+
+      const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
+      const totalPages = logs.data ? Math.max(1, Math.ceil(logs.data.total / logs.data.pageSize)) : 1
+
+      const sync = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+          await view.refresh(true)
+          setReload((value) => value + 1)
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const statusLabel = (value) => {
+        if (value === 'available') return '可用'
+        if (value === 'unused') return '未使用'
+        if (value === 'used_up') return '已用完'
+        return value ?? '—'
+      }
+      const cycleLabel = (cycle) => {
+        if (cycle === 'monthly') return '按月'
+        if (cycle === 'once') return '一次性'
+        return cycle ?? '—'
+      }
+
+      const packageRows = packages.map((pkg, index) => h('tr', { key: pkg.id ?? index },
+        h('td', null, pkg.name ?? '—'),
+        h('td', null, cycleLabel(pkg.cycleType)),
+        h('td', { className: 'ink-num' }, fmt(pkg.remainingCredits) + ' / ' + fmt(pkg.totalCredits)),
+        h('td', null, pkg.cycleEnd ? new Date(pkg.cycleEnd).toLocaleDateString('zh-CN') : '—'),
+        h('td', null, statusLabel(pkg.status)),
+      ))
+
+      const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', { key: row.id ?? index },
+        h('td', { className: 'ink-num' },
+          row.createdAt
+            ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            : '—'),
+        h('td', null, row.model ?? '—'),
+        h('td', null, row.keyName ?? '—'),
+        h('td', { className: 'ink-num' }, fmt(row.promptTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.cacheTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.consumedCredits)),
+        h('td', { className: 'ink-num' },
+          row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
+        h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
+          row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
+      ))
+
+      return h('div', { className: 'ink-dash' },
+        h('style', null, CSS),
+        h('div', { className: 'ink-dash-inner' },
+          h('div', { className: 'ink-dash-head' },
+            h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
+            h('span', { className: 'ink-dash-title' }, '端砚墨点'),
+            h('span', { className: 'ink-dash-meta' }, health.label),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-dash-meta' },
+              state?.lastSync ? '更新于 ' + since(state.lastSync.at) : '尚未同步'),
+            h('button', {
+              className: 'ink-btn', type: 'button',
+              disabled: busy || credential.configured !== true,
+              onClick: sync,
+            }, busy ? '同步中…' : '立即同步'),
+          ),
+
+          credential.configured !== true
+            ? h('div', { className: 'ink-dash-meta' },
+              '还没有配置 token，请到「设置 → 端砚墨点」里填写。')
+            : null,
+
+          h('div', { className: 'ink-dash-cards' },
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '剩余墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(state?.balance?.remainingCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.consumedCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日请求'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.requestCount ?? null),
+                h('span', { className: 'ink-dash-card-unit' }, '次'))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日 Token'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.totalTokens ?? null))),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, timeline.data?.hourly === true ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[
+                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                ].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': span === value,
+                  onClick: () => { setSpan(value); setPage(1) },
+                }, label))),
+            ),
+            timeline.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : timeline.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, timeline.error)
+                : h(AreaChart, { data: timeline.data ?? { dates: [], series: [] } }),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '模型用量分布',
+              h('span', { className: 'ink-dash-hint' },
+                modelStats.data
+                  ? (modelStats.data.spanLabel ?? '')
+                    + (modelStats.data.sampleCount > 0
+                      ? ' · 耗时基于窗口内 ' + modelStats.data.sampleCount + ' 条请求'
+                      : '')
+                    + (modelStats.data.truncated === true ? '（条数超出上限，仅统计部分）' : '')
+                  : '')),
+            modelStats.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : modelStats.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, modelStats.error)
+                : (modelStats.data?.models?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '暂无数据')
+                  : h('div', null,
+                    h('div', { className: 'ink-dash-2col' },
+                      h(Donut, { items: modelStats.data.models }),
+                      h('div', null,
+                        h('div', { className: 'ink-dash-meta', style: { marginBottom: '10px' } }, '吞吐量（输出 token / 耗时）'),
+                        h(ThroughputBars, { items: modelStats.data.models }),
+                      ),
+                    ),
+                    h('table', { className: 'ink-table', style: { marginTop: '14px' } },
+                      h('thead', null, h('tr', null,
+                        h('th', null, '模型'),
+                        h('th', { style: { textAlign: 'right' }, title: '按平台汇总口径统计，只含成功请求' }, '请求数'),
+                        h('th', { style: { textAlign: 'right' } }, '输入 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '输出 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点'),
+                        h('th', { style: { textAlign: 'right' } }, '平均耗时'),
+                        h('th', { style: { textAlign: 'right' } }, 'Tokens/s'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点/请求'))),
+                      h('tbody', null,
+                        ...modelStats.data.models.map((row, index) => {
+                          const perRequest = row.requestCount > 0 ? (row.credits ?? 0) / row.requestCount : null
+                          return h('tr', { key: row.model ?? index },
+                            h('td', null,
+                              h('span', {
+                                className: 'ink-legend-dot',
+                                style: {
+                                  display: 'inline-block', marginRight: '6px',
+                                  background: SERIES_COLORS[index % SERIES_COLORS.length],
+                                },
+                              }),
+                              row.model),
+                            h('td', {
+                              className: 'ink-num',
+                              title: `平台汇总口径：成功 ${row.requestCount ?? 0} 条；窗口内共 ${row.sampleCount} 条记录（其余为失败请求）`,
+                            }, fmt(row.requestCount)),
+                            h('td', { className: 'ink-num' }, fmt(row.inputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.credits)),
+                            h('td', { className: 'ink-num' },
+                              row.avgDurationMs === null ? '—' : (row.avgDurationMs / 1000).toFixed(1) + 's'),
+                            h('td', { className: 'ink-num' },
+                              row.tokensPerSecond === null ? '—' : row.tokensPerSecond.toFixed(1)),
+                            h('td', { className: 'ink-num' }, perRequest === null ? '—' : perRequest.toFixed(2)),
+                          )
+                        }),
+                        h('tr', null,
+                          h('td', { style: { fontWeight: 600 } }, '总计'),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.requestCount ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.credits ?? 0), 0))),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                        ),
+                      )),
+                  ),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '限速窗口'),
+            hasWindow
+              ? h('div', null,
+                h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now: Date.now() }),
+                h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() }))
+              : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
+                h('span', { className: 'ink-dash-hint' },
+                  rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
+                    ? '每分钟一柱，虚线为平台限额'
+                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为平台限额')),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': rateMinutes === value,
+                  onClick: () => setRateMinutes(value),
+                }, label))),
+            ),
+            rates.loading && rates.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : rates.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, rates.error)
+                : h('div', { className: 'ink-rate-stack' },
+                    h(RateChart, {
+                      title: 'TPM（每分钟 Token）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.tpmLimit,
+                      pick: (bucket) => bucket.tokens,
+                      unit: 'token',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    h(RateChart, {
+                      title: 'RPM（每分钟请求）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.rpmLimit,
+                      pick: (bucket) => bucket.requests,
+                      unit: '次',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
+                      ? h('div', { className: 'ink-dash-meta' },
+                        '最近 ' + rateMinutes + ' 分钟没有请求，虚线是限额位置')
+                      : null,
+                  ),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '墨点包',
+              h('span', { className: 'ink-dash-hint' }, packages.length + ' 个')),
+            packages.length === 0
+              ? h('div', { className: 'ink-dash-meta' }, '—')
+              : h('table', { className: 'ink-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, '业务场景'),
+                  h('th', null, '周期'),
+                  h('th', { style: { textAlign: 'right' } }, '剩余 / 总量'),
+                  h('th', null, '到期'),
+                  h('th', null, '状态'))),
+                h('tbody', null, packageRows)),
           ),
 
           h('div', { className: 'ink-dash-section' },
@@ -1467,12 +1856,350 @@ window.__ModuleLoader__.load({
             ),
           ),
 
+          state?.lastSync?.ok === false
+            ? h('div', { className: 'ink-dash-meta ink-err' },
+              '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
+            : null,
+          error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
+        ),
+      )
+    }
+
+    /** Full-page dashboard, opened from the left sidebar above the workspace list. */
+    function Dashboard() {
+      const view = useSnapshot()
+      const snapshot = view.snapshot
+      const state = snapshot?.state
+      const health = healthOf(snapshot)
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const [span, setSpan] = React.useState('14d')
+      const [reload, setReload] = React.useState(0)
+      const [page, setPage] = React.useState(1)
+      const [pageSize] = React.useState(20)
+      const [model, setModel] = React.useState('')
+      const [status, setStatus] = React.useState('')
+
+      const credential = state?.credential ?? { configured: false }
+      const packages = Array.isArray(state?.packages) ? state.packages : []
+      const today = state?.today
+      const range = state?.range
+      const hasWindow = ['5h', '7d'].some((key) => state?.windows?.[key]?.enabled === true)
+
+      // The day chart is local (already mirrored); the model timeline and the
+      // log table are server-side reads, so they follow the chosen span/filter.
+      const timeline = useSeries(span, reload)
+      const modelStats = useModelStats(span, reload)
+      const [rateMinutes, setRateMinutes] = React.useState(60)
+      const rates = useRates(rateMinutes, reload)
+      const logs = useLogs({ page, pageSize, model, status, span, reload })
+
+      const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
+      const totalPages = logs.data ? Math.max(1, Math.ceil(logs.data.total / logs.data.pageSize)) : 1
+
+      const sync = async () => {
+        setBusy(true)
+        setError(null)
+        try {
+          await view.refresh(true)
+          setReload((value) => value + 1)
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      const statusLabel = (value) => {
+        if (value === 'available') return '可用'
+        if (value === 'unused') return '未使用'
+        if (value === 'used_up') return '已用完'
+        return value ?? '—'
+      }
+      const cycleLabel = (cycle) => {
+        if (cycle === 'monthly') return '按月'
+        if (cycle === 'once') return '一次性'
+        return cycle ?? '—'
+      }
+
+      const packageRows = packages.map((pkg, index) => h('tr', { key: pkg.id ?? index },
+        h('td', null, pkg.name ?? '—'),
+        h('td', null, cycleLabel(pkg.cycleType)),
+        h('td', { className: 'ink-num' }, fmt(pkg.remainingCredits) + ' / ' + fmt(pkg.totalCredits)),
+        h('td', null, pkg.cycleEnd ? new Date(pkg.cycleEnd).toLocaleDateString('zh-CN') : '—'),
+        h('td', null, statusLabel(pkg.status)),
+      ))
+
+      const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', { key: row.id ?? index },
+        h('td', { className: 'ink-num' },
+          row.createdAt
+            ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+            : '—'),
+        h('td', null, row.model ?? '—'),
+        h('td', null, row.keyName ?? '—'),
+        h('td', { className: 'ink-num' }, fmt(row.promptTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.cacheTokens)),
+        h('td', { className: 'ink-num' }, fmt(row.consumedCredits)),
+        h('td', { className: 'ink-num' },
+          row.durationMs === null || row.durationMs === undefined ? '—' : (row.durationMs / 1000).toFixed(1) + 's'),
+        h('td', { className: row.status === 'SUCCEEDED' ? 'ink-status-ok' : 'ink-status-bad' },
+          row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
+      ))
+
+      return h('div', { className: 'ink-dash' },
+        h('style', null, CSS),
+        h('div', { className: 'ink-dash-inner' },
+          h('div', { className: 'ink-dash-head' },
+            h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
+            h('span', { className: 'ink-dash-title' }, '端砚墨点'),
+            h('span', { className: 'ink-dash-meta' }, health.label),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-dash-meta' },
+              state?.lastSync ? '更新于 ' + since(state.lastSync.at) : '尚未同步'),
+            h('button', {
+              className: 'ink-btn', type: 'button',
+              disabled: busy || credential.configured !== true,
+              onClick: sync,
+            }, busy ? '同步中…' : '立即同步'),
+          ),
+
+          credential.configured !== true
+            ? h('div', { className: 'ink-dash-meta' },
+              '还没有配置 token，请到「设置 → 端砚墨点」里填写。')
+            : null,
+
+          h('div', { className: 'ink-dash-cards' },
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '剩余墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(state?.balance?.remainingCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日墨点'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.consumedCredits ?? null))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日请求'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.requestCount ?? null),
+                h('span', { className: 'ink-dash-card-unit' }, '次'))),
+            h('div', { className: 'ink-dash-card' },
+              h('div', { className: 'ink-dash-card-label' }, '今日 Token'),
+              h('div', { className: 'ink-dash-card-value' }, fmt(today?.totalTokens ?? null))),
+          ),
+
           h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '同步历史',
-              h('span', { className: 'ink-dash-hint' }, '最近 ' + syncRows.length + ' 次')),
-            syncRows.length === 0
-              ? h('div', { className: 'ink-dash-meta' }, '还没有同步记录')
-              : h('div', { className: 'ink-synclog' }, syncRows),
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, timeline.data?.hourly === true ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[
+                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                ].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': span === value,
+                  onClick: () => { setSpan(value); setPage(1) },
+                }, label))),
+            ),
+            timeline.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : timeline.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, timeline.error)
+                : h(AreaChart, { data: timeline.data ?? { dates: [], series: [] } }),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '模型用量分布',
+              h('span', { className: 'ink-dash-hint' },
+                modelStats.data
+                  ? (modelStats.data.spanLabel ?? '')
+                    + (modelStats.data.sampleCount > 0
+                      ? ' · 耗时基于窗口内 ' + modelStats.data.sampleCount + ' 条请求'
+                      : '')
+                    + (modelStats.data.truncated === true ? '（条数超出上限，仅统计部分）' : '')
+                  : '')),
+            modelStats.loading
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : modelStats.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, modelStats.error)
+                : (modelStats.data?.models?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '暂无数据')
+                  : h('div', null,
+                    h('div', { className: 'ink-dash-2col' },
+                      h(Donut, { items: modelStats.data.models }),
+                      h('div', null,
+                        h('div', { className: 'ink-dash-meta', style: { marginBottom: '10px' } }, '吞吐量（输出 token / 耗时）'),
+                        h(ThroughputBars, { items: modelStats.data.models }),
+                      ),
+                    ),
+                    h('table', { className: 'ink-table', style: { marginTop: '14px' } },
+                      h('thead', null, h('tr', null,
+                        h('th', null, '模型'),
+                        h('th', { style: { textAlign: 'right' }, title: '按平台汇总口径统计，只含成功请求' }, '请求数'),
+                        h('th', { style: { textAlign: 'right' } }, '输入 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '输出 Token'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点'),
+                        h('th', { style: { textAlign: 'right' } }, '平均耗时'),
+                        h('th', { style: { textAlign: 'right' } }, 'Tokens/s'),
+                        h('th', { style: { textAlign: 'right' } }, '墨点/请求'))),
+                      h('tbody', null,
+                        ...modelStats.data.models.map((row, index) => {
+                          const perRequest = row.requestCount > 0 ? (row.credits ?? 0) / row.requestCount : null
+                          return h('tr', { key: row.model ?? index },
+                            h('td', null,
+                              h('span', {
+                                className: 'ink-legend-dot',
+                                style: {
+                                  display: 'inline-block', marginRight: '6px',
+                                  background: SERIES_COLORS[index % SERIES_COLORS.length],
+                                },
+                              }),
+                              row.model),
+                            h('td', {
+                              className: 'ink-num',
+                              title: `平台汇总口径：成功 ${row.requestCount ?? 0} 条；窗口内共 ${row.sampleCount} 条记录（其余为失败请求）`,
+                            }, fmt(row.requestCount)),
+                            h('td', { className: 'ink-num' }, fmt(row.inputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.outputTokens)),
+                            h('td', { className: 'ink-num' }, fmt(row.credits)),
+                            h('td', { className: 'ink-num' },
+                              row.avgDurationMs === null ? '—' : (row.avgDurationMs / 1000).toFixed(1) + 's'),
+                            h('td', { className: 'ink-num' },
+                              row.tokensPerSecond === null ? '—' : row.tokensPerSecond.toFixed(1)),
+                            h('td', { className: 'ink-num' }, perRequest === null ? '—' : perRequest.toFixed(2)),
+                          )
+                        }),
+                        h('tr', null,
+                          h('td', { style: { fontWeight: 600 } }, '总计'),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.requestCount ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0))),
+                          h('td', { className: 'ink-num', style: { fontWeight: 600 } },
+                            fmt(modelStats.data.models.reduce((sum, row) => sum + (row.credits ?? 0), 0))),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                          h('td', { className: 'ink-num' }, '—'),
+                        ),
+                      )),
+                  ),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '限速窗口'),
+            hasWindow
+              ? h('div', null,
+                h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now: Date.now() }),
+                h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() }))
+              : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
+                h('span', { className: 'ink-dash-hint' },
+                  rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
+                    ? '每分钟一柱，虚线为平台限额'
+                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为平台限额')),
+              h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': rateMinutes === value,
+                  onClick: () => setRateMinutes(value),
+                }, label))),
+            ),
+            rates.loading && rates.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : rates.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, rates.error)
+                : h('div', { className: 'ink-rate-stack' },
+                    h(RateChart, {
+                      title: 'TPM（每分钟 Token）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.tpmLimit,
+                      pick: (bucket) => bucket.tokens,
+                      unit: 'token',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    h(RateChart, {
+                      title: 'RPM（每分钟请求）',
+                      buckets: rates.data.buckets,
+                      limit: rates.data.rpmLimit,
+                      pick: (bucket) => bucket.requests,
+                      unit: '次',
+                      perMinute: rates.data.bucketMinutes ?? 1,
+                    }),
+                    (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
+                      ? h('div', { className: 'ink-dash-meta' },
+                        '最近 ' + rateMinutes + ' 分钟没有请求，虚线是限额位置')
+                      : null,
+                  ),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-dash-h' }, '墨点包',
+              h('span', { className: 'ink-dash-hint' }, packages.length + ' 个')),
+            packages.length === 0
+              ? h('div', { className: 'ink-dash-meta' }, '—')
+              : h('table', { className: 'ink-table' },
+                h('thead', null, h('tr', null,
+                  h('th', null, '业务场景'),
+                  h('th', null, '周期'),
+                  h('th', { style: { textAlign: 'right' } }, '剩余 / 总量'),
+                  h('th', null, '到期'),
+                  h('th', null, '状态'))),
+                h('tbody', null, packageRows)),
+          ),
+
+          h('div', { className: 'ink-dash-section' },
+            h('div', { className: 'ink-toolbar' },
+              h('div', { className: 'ink-dash-h' }, '用量明细',
+                h('span', { className: 'ink-dash-hint' },
+                  (logs.data?.spanLabel ?? '') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
+              h('span', { className: 'ink-grow' }),
+              h('select', {
+                className: 'ink-sel', value: model,
+                onChange: (event) => { setModel(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部模型'),
+                ...modelOptions.map((name) => h('option', { key: name, value: name }, name))),
+              h('select', {
+                className: 'ink-sel', value: status,
+                onChange: (event) => { setStatus(event.target.value); setPage(1) },
+              },
+                h('option', { value: '' }, '全部状态'),
+                h('option', { value: 'SUCCEEDED' }, '成功'),
+                h('option', { value: 'FAILED' }, '失败')),
+            ),
+            logs.loading && logs.data === null
+              ? h('div', { className: 'ink-empty-hint' }, '载入中…')
+              : logs.error
+                ? h('div', { className: 'ink-empty-hint ink-err' }, logs.error)
+                : (logs.data?.rows?.length ?? 0) === 0
+                  ? h('div', { className: 'ink-empty-hint' }, '没有符合条件的记录')
+                  : h('table', { className: 'ink-table' },
+                    h('thead', null, h('tr', null,
+                      h('th', null, '时间'),
+                      h('th', null, '模型'),
+                      h('th', null, 'Key'),
+                      h('th', { style: { textAlign: 'right' } }, '输入'),
+                      h('th', { style: { textAlign: 'right' } }, '输出'),
+                      h('th', { style: { textAlign: 'right' } }, '缓存'),
+                      h('th', { style: { textAlign: 'right' } }, '墨点'),
+                      h('th', { style: { textAlign: 'right' } }, '耗时'),
+                      h('th', null, '状态'))),
+                    h('tbody', null, logRows)),
+            h('div', { className: 'ink-pager' },
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page <= 1 || logs.loading,
+                onClick: () => setPage((value) => Math.max(1, value - 1)),
+              }, '上一页'),
+              h('span', null, '第 ' + page + ' / ' + totalPages + ' 页'),
+              h('button', {
+                className: 'ink-btn', type: 'button', disabled: page >= totalPages || logs.loading,
+                onClick: () => setPage((value) => Math.min(totalPages, value + 1)),
+              }, '下一页'),
+              logs.loading ? h('span', null, '载入中…') : null,
+            ),
           ),
 
           state?.lastSync?.ok === false
@@ -1485,54 +2212,26 @@ window.__ModuleLoader__.load({
     }
 
     /** The chip under the composer. */
-    function Chip() {
-      const view = useSnapshot()
-      const [open, setOpen] = React.useState(false)
-      const anchor = React.useRef(null)
-      const state = view.snapshot?.state
-      const health = healthOf(view.snapshot)
-      const win5h = state?.windows?.['5h']
-      const win7d = state?.windows?.['7d']
-      const percent5h = win5h === undefined ? null : percentOf(win5h.used, win5h.limit)
-      const percent7d = win7d === undefined ? null : percentOf(win7d.used, win7d.limit)
-
-      const label = (() => {
-        if (state?.credential?.configured !== true) return '墨点 · 未配置'
-        const remaining = fmt(state?.balance?.remainingCredits ?? null)
-        return `墨点 ${remaining}`
-      })()
-
-      return h(React.Fragment, null,
-        h('style', null, CSS),
-        h('button', {
-          className: 'ink-chip',
-          type: 'button',
-          ref: anchor,
-          'aria-haspopup': 'dialog',
-          'aria-expanded': open,
-          title: `端砚墨点 · ${health.label}`,
-          onClick: () => setOpen((value) => !value),
-        },
-          h('span', { className: `ink-dot ink-dot-${health.tone}`.replace('ink-dot-idle', 'ink-dot') }),
-          h('span', { className: 'ink-chip-strong' }, label),
-          percent5h === null ? null : h(PercentTag, { label: '5h', percent: percent5h }),
-          percent7d === null ? null : h(PercentTag, { label: '7d', percent: percent7d }),
-        ),
-        open ? h(Panel, { view, onClose: () => setOpen(false), anchor }) : null,
-      )
-    }
-
     return {
-      inject: ['slots'],
+      inject: ['slots', 'layout'],
       apply(ctx) {
-        // `inject` (not a bare `register`): the composer only declares the dock
-        // while a Session is open, so the entry has to be installed when that
-        // declaration appears and disposed when the composer collapses.
-        ctx.effect(() => ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
-          name: 'conversation.composer.dock',
-          id: 'inkstone-usage',
-          order: 40,
-        }, Chip)), 'inkstone-usage: composer chip')
+        /** Open the dashboard as the shell's main panel. */
+        const openDashboard = () => {
+          const layout = ctx.get('layout')
+          if (layout !== undefined) layout.selectPanel(PANEL_ID)
+        }
+
+        // Sidebar foot: account-level credits and rate-limit headroom, visible
+        // from every Session. This replaces the old composer chip, which was
+        // scoped to one conversation even though the numbers are account-wide.
+        ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: PANEL_ID,
+          order: 20,
+        }, (owner) => h(SidebarSummary, {
+          wide: owner?.wide !== false,
+          onOpen: openDashboard,
+        }))), 'inkstone-usage: sidebar summary')
 
         // The dashboard is a global panel: one row in the left sidebar (above the
         // workspace list) plus the panel body the shell renders when it is picked.
@@ -1547,6 +2246,21 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
         }, Dashboard)), 'inkstone-usage: dashboard panel')
+
+        // Credential entry and sync history live in Settings, not in the
+        // dashboard: they are configuration and health, not usage data.
+        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: PANEL_ID,
+          order: 30,
+          label: '端砚墨点',
+        }, SettingsPanel)), 'inkstone-usage: settings page')
+
+        ctx.effect(() => ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon',
+          id: PANEL_ID,
+          order: 30,
+        }, PanelIcon)), 'inkstone-usage: settings icon')
       },
     }
   },
