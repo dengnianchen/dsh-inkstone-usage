@@ -520,20 +520,26 @@ window.__ModuleLoader__.load({
         ))
       }
 
-      // 标签太密时隔几个画一个；日界与最后一个一定画。小时桶跨天时，日界那
-      // 一格改显示日期，否则「20 时」会在同一张图里出现两次。
+      // 标签选择：按“像素间距”避让，而不是按索引间隔。
+      // 索引间隔在 24/48 小时视图里会失效——日界那一格换成日期（更长），
+      // 它左边的「23时」仍按索引规则被画出来，两者就叠在一起了。
       const hourly = data.hourly === true
       const dayStarts = new Set(data.dayStarts ?? [])
       const dayLabels = data.dayLabels ?? []
-      const labelEvery = Math.max(1, Math.ceil(dates.length / 8))
-      const chosen = new Set()
-      for (let index = 0; index < dates.length; index += labelEvery) chosen.add(index)
-      for (const index of dayStarts) chosen.add(index)
       const last = dates.length - 1
-      chosen.add(last)
-      for (const index of [...chosen]) {
-        if (index !== last && last - index < labelEvery && !dayStarts.has(index)) chosen.delete(index)
+      const MIN_GAP_PX = 44
+      const picked = []
+      const tooClose = (index) => picked.some((kept) => Math.abs(x(kept) - x(index)) < MIN_GAP_PX)
+      // 优先级：日界 > 末尾 > 均匀间隔。先占位的不会被后者挤掉。
+      for (const index of [...dayStarts].sort((a, b) => a - b)) {
+        if (!tooClose(index)) picked.push(index)
       }
+      if (!tooClose(last)) picked.push(last)
+      const labelEvery = Math.max(1, Math.ceil(dates.length / 8))
+      for (let index = 0; index < dates.length; index += labelEvery) {
+        if (index !== last && !tooClose(index)) picked.push(index)
+      }
+      const chosen = new Set(picked)
       const labelOf = (index) => {
         if (!hourly) return dates[index].slice(5)
         if (dayStarts.has(index)) return (dayLabels[index] ?? '').slice(5)

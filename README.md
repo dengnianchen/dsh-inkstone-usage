@@ -28,7 +28,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.16
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.17
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -150,6 +150,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.17` — 修 x 轴标签重叠：标签选择从"按索引间隔"改为"按像素间距"，并按 日界 > 末尾 > 均匀 的优先级占位。原先 24/48 小时视图里日界换成日期后变得更长，紧邻的「23时」仍被画出，两者叠在一起。
 - `0.1.0-alpha.16` — 时间段改为「24 小时 / 48 小时 / 7 天 / 14 天 / 30 天 / 全部」（去掉「今天」，新增跟随本地库最早记录的「全部」）；修暗色主题下选中项白底白字——原来把 `brand-primary` 当底色又写死白色文字，而该 token 在暗色下是浅色，改用互反的 `label-primary` / `bg-base` 配对。
 - `0.1.0-alpha.15` — 修打包遗漏：`files` 原写 `bin/*.mjs`，只匹配 `.mjs`，导致 `bin/install-cron.sh` 没进发布包（装完找不到脚本）。改为 `bin/*`，并用 `npm pack --dry-run` 核对包内含 13 个文件。
 - `0.1.0-alpha.14` — 缺凭据时的报错改成可操作提示：指出查的是哪个 `DSH_HOME`、凭据文件在哪、该去哪个页面的设置里填，并提醒 sk- 类型的 `INKSTONE_API_KEY` 不能当控制台 token。
