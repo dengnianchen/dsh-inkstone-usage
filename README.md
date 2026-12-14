@@ -45,8 +45,8 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 | --- | --- | --- |
 | `baseUrl` | `https://discovery.intern-ai.org.cn` | 控制台与接口同源地址 |
 | `tokenRef` | `INKSTONE_UAA_TOKEN` | 凭据引用名（同时是环境变量名） |
-| `refreshMs` | `60000` | 余额 / 窗口轮询间隔 |
-| `summaryRefreshMs` | `300000` | 汇总 + 明细轮询间隔 |
+| `refreshMs` | `60000` | **增量**轮询：余额 / 5h·7d 窗口 / 墨点包，每次 2 个接口 |
+| `summaryRefreshMs` | `300000` | **全量**轮询：除上面以外，还抓今日汇总、区间汇总，并把请求记录写进 `logs.jsonl` |
 | `historyDays` | `14` | 看板默认时间跨度与 summary 区间（7–31 天）；**不影响本地记录留存** |
 | `schedule` | `host` | `host` 宿主自轮询；`cron` 交给系统 cron（见下） |
 | `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |

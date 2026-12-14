@@ -1142,9 +1142,17 @@ window.__ModuleLoader__.load({
               : h('table', { className: 'ink-table' },
                 h('tbody', null,
                   h('tr', null, h('td', { style: { width: '120px' } }, '调度'), h('td', null,
-                    config.schedule === 'cron' ? '系统 cron' : '宿主自轮询')),
-                  h('tr', null, h('td', null, '轮询间隔'), h('td', null,
-                    (config.refreshMs / 1000) + ' 秒 / ' + (config.summaryRefreshMs / 1000) + ' 秒（全量）')),
+                    config.schedule === 'cron'
+                      ? '系统 cron（宿主只在启动时同步一次）'
+                      : '宿主自轮询')),
+                  config.schedule === 'cron'
+                    ? null
+                    : h('tr', null, h('td', null, '余额 / 窗口 / 墨点包'),
+                      h('td', null, '每 ' + (config.refreshMs / 1000) + ' 秒（增量：2 个接口）')),
+                  config.schedule === 'cron'
+                    ? null
+                    : h('tr', null, h('td', null, '汇总 + 请求记录'),
+                      h('td', null, '每 ' + (config.summaryRefreshMs / 1000) + ' 秒（全量：含今日/区间汇总与日志落库）')),
                   h('tr', null, h('td', null, '接口地址'), h('td', null, config.baseUrl ?? '—')),
                   h('tr', null, h('td', null, '凭据引用'), h('td', null, config.tokenRef ?? '—')),
                   h('tr', null, h('td', null, '本地记录'), h('td', null,
