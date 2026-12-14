@@ -28,7 +28,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.13
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.14
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -150,6 +150,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.14` — 缺凭据时的报错改成可操作提示：指出查的是哪个 `DSH_HOME`、凭据文件在哪、该去哪个页面的设置里填，并提醒 sk- 类型的 `INKSTONE_API_KEY` 不能当控制台 token。
 - `0.1.0-alpha.13` — 设置页排版对齐「通用设置」：改为行式布局、统一字号与分隔线，数值改为右对齐文本而非表格；同步记录补上「触发」列（cron / 宿主定时 / 宿主兜底 / 手动）；修掉首帧 `config` 未就绪导致的空白面板。
 - `0.1.0-alpha.12` — 修掉"切到 cron 后不装 crontab 就再也不同步"：cron 模式下宿主增加兜底看门狗（超 7.5 分钟未更新即自行同步，带 `sync.lock` 防多实例重复），设置页据此提示 cron 未运行。
 - `0.1.0-alpha.11` — `bin/sync.mjs` 增加 `--mode auto|full|incremental`：auto 按距上次全量的时间自动选深度，一条每分钟的 cron 就能复现「60 秒增量 + 5 分钟全量」；同步记录的「范围」列随之重新出现增量行。
