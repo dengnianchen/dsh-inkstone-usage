@@ -28,7 +28,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.8
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.9
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -48,7 +48,7 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 | `refreshMs` | `60000` | **增量**轮询：余额 / 5h·7d 窗口 / 墨点包，每次 2 个接口 |
 | `summaryRefreshMs` | `300000` | **全量**轮询：除上面以外，还抓今日汇总、区间汇总，并把请求记录写进 `logs.jsonl` |
 | `historyDays` | `14` | 看板默认时间跨度与 summary 区间（7–31 天）；**不影响本地记录留存** |
-| `schedule` | `host` | `host` 宿主自轮询；`cron` 交给系统 cron（见下） |
+| `schedule` | `cron` | `cron` 由系统 cron 驱动（默认，单写入者）；`host` 宿主自轮询，**仅在只跑一个实例时正确** |
 | `dataDir` | `<DSH_HOME>/inkstone-usage` | 镜像目录 |
 | `timeoutMs` | `12000` | 单请求超时 |
 | `enabled` | `true` | `false` 暂停轮询 |
@@ -78,7 +78,20 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 
 ## 定时同步（cron）
 
-想让系统而不是 DSH 进程来驱动同步，把配置改成 `schedule: cron`，然后加一条 crontab：
+**默认就是 cron 调度。** 原因：宿主自轮询时，每个 DSH 实例各跑一套定时器，同一份镜像会有多个写入者——N 个实例就是 N 倍请求（账号限额 50 次/分钟）、重复追加日志、互相覆盖 `state.json`。交给系统 cron 后，一台机器只有一个写入者，多个实例都只是读。
+
+装了插件后跑一次即可（幂等，可重复执行）：
+
+```sh
+sh <插件目录>/bin/install-cron.sh        # 每 5 分钟
+sh <插件目录>/bin/install-cron.sh 2      # 每 2 分钟
+sh <插件目录>/bin/install-cron.sh --print   # 只看会写入什么
+sh <插件目录>/bin/install-cron.sh --remove  # 移除
+```
+
+插件目录在 **设置 → 端砚墨点 → 定时任务** 里直接给出。
+
+手工安装等价于：
 
 ```sh
 # 1) 查插件的实际安装路径
@@ -133,6 +146,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.9` — 默认调度改为系统 cron（多实例共用一份镜像，避免重复拉取与互相覆盖）；新增 `bin/install-cron.sh` 幂等安装器；设置页显示 cron 条目与"多久没同步"的告警。
 - `0.1.0-alpha.8` — 余额概览与近 1 小时 TPM/RPM 折线移到左侧栏底部（原输入框下方的浮标已移除，那处信息与会话无关）；token 设置与同步记录移入 **设置 → 端砚墨点**；移除看板里与面积图重复的近 14 天柱状图。
 - `0.1.0-alpha.7` — 新增 TPM / RPM 柱状图，用水平虚线标出平台限额；长窗口按"区间内最忙一分钟"聚合而非平均。
 - `0.1.0-alpha.6` — 新增「24 小时 / 48 小时」滚动窗口（按小时分桶）；修正小时分桶跨天时的键冲突（`20` 曾把昨天与今天合并），x 轴在日界改显日期。

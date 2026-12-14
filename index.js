@@ -17,6 +17,7 @@
  *           file and reloads, so both writers stay consistent.
  */
 
+import { fileURLToPath } from 'node:url'
 import { createEngine, InkstoneError, resolveConfig } from './lib/sync.mjs'
 
 /** Route prefix owned by this plugin. Registered as one HTTP prefix route. */
@@ -115,8 +116,13 @@ export function apply(ctx, rawConfig) {
     }
   }
 
+  // Resolved once: the settings page shows the cron helper's real path, which
+  // lives beside this module rather than under the data directory.
+  const packageDir = fileURLToPath(new URL('.', import.meta.url)).replace(/\/+$/, '')
+
   const publicConfig = () => ({
     baseUrl: config.baseUrl,
+    packageDir,
     refreshMs: config.refreshMs,
     summaryRefreshMs: config.summaryRefreshMs,
     historyDays: config.historyDays,

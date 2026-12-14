@@ -218,6 +218,15 @@ window.__ModuleLoader__.load({
       const sync = state.lastSync
       if (sync === null || sync === undefined) return { tone: 'idle', label: '等待同步' }
       if (sync.ok !== true) return { tone: 'warn', label: '同步失败' }
+      // Cron-driven installs have no in-process timer, so a mirror that stopped
+      // advancing is the only symptom of a broken schedule — surface it.
+      const config = snapshot?.config
+      if (config?.schedule === 'cron') {
+        const staleAfter = Math.max(2 * (config.summaryRefreshMs ?? 300000), 600000)
+        if (Date.now() - sync.at > staleAfter) {
+          return { tone: 'warn', label: since(sync.at) + '未同步' }
+        }
+      }
       return { tone: 'ok', label: '已同步' }
     }
 
@@ -295,6 +304,7 @@ window.__ModuleLoader__.load({
 .ink-num{font-variant-numeric:tabular-nums;text-align:right}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
+.ink-cmd{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;overflow-x:auto;white-space:pre}
 .ink-settings{display:flex;flex-direction:column;gap:18px;padding:2px 2px 24px;color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.6}
 .ink-settings .ink-dash-inner{gap:18px}
 .ink-settings .ink-dash-section{gap:8px}
@@ -1144,7 +1154,7 @@ window.__ModuleLoader__.load({
                   h('tr', null, h('td', { style: { width: '120px' } }, '调度'), h('td', null,
                     config.schedule === 'cron'
                       ? '系统 cron（宿主只在启动时同步一次）'
-                      : '宿主自轮询')),
+                      : '宿主自轮询（多实例会重复拉取）')),
                   config.schedule === 'cron'
                     ? null
                     : h('tr', null, h('td', null, '余额 / 窗口 / 墨点包'),
@@ -1159,6 +1169,22 @@ window.__ModuleLoader__.load({
                     (state?.storeRows ?? 0) + ' 条 · ' + (config.dataDir ?? '') + '/logs.jsonl')),
                 )),
           ),
+
+          config?.schedule === 'cron'
+            ? h('div', { className: 'ink-dash-section' },
+              h('div', { className: 'ink-dash-h' }, '定时任务'),
+              state?.lastSync !== null && state?.lastSync !== undefined
+                && Date.now() - state.lastSync.at > Math.max(2 * (config.summaryRefreshMs ?? 300000), 600000)
+                ? h('div', { className: 'ink-dash-meta ink-err' },
+                  '数据已经 ' + since(state.lastSync.at) + '没更新，定时任务可能没在跑。')
+                : null,
+              h('div', { className: 'ink-dash-meta' }, '同机只应有一个写入者，多实例共用这份镜像。安装：'),
+              h('code', { className: 'ink-cmd' },
+                'sh ' + (config.packageDir ?? '<插件目录>') + '/bin/install-cron.sh'),
+              h('div', { className: 'ink-dash-meta' },
+                '这会写入一条每 5 分钟的 crontab 条目（可重复执行，不会叠加；加 --remove 可移除）。'),
+            )
+            : null,
 
           h('div', { className: 'ink-dash-section' },
             h('div', { className: 'ink-dash-h' }, '最近同步记录',
