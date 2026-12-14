@@ -304,10 +304,27 @@ window.__ModuleLoader__.load({
 .ink-num{font-variant-numeric:tabular-nums;text-align:right}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
-.ink-cmd{display:block;margin:6px 0;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;overflow-x:auto;white-space:pre}
-.ink-settings{display:flex;flex-direction:column;gap:18px;padding:2px 2px 24px;color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.6}
-.ink-settings .ink-dash-inner{gap:18px}
-.ink-settings .ink-dash-section{gap:8px}
+.ink-settings{display:flex;flex-direction:column;width:100%;color:var(--dsw-alias-label-primary);font:inherit}
+.ink-set-section{display:flex;flex-direction:column;width:100%;padding-bottom:8px}
+.ink-set-head{display:flex;align-items:baseline;gap:8px;padding:16px 0 8px}
+.ink-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-row-last{border-bottom:none}
+.ink-row-text{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;padding-right:48px}
+.ink-row-title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
+.ink-row-desc{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
+.ink-row-control{display:flex;align-items:center;gap:8px;flex:none;max-width:52%}
+.ink-row-value{color:var(--dsw-alias-label-secondary);font-size:14px;line-height:22px;text-align:right;overflow-wrap:anywhere}
+.ink-set-btn{box-sizing:border-box;height:36px;padding:0 14px;border:none;border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.ink-set-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2)}
+.ink-set-btn:disabled{opacity:.45;cursor:default}
+.ink-set-form{padding:0 0 16px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-set-code{margin:0 0 4px}
+.ink-set-code code{display:block;padding:10px 12px;border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:18px;overflow-x:auto;white-space:pre}
+.ink-set-foot{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;padding-bottom:12px}
+.ink-set-table{width:100%;border-collapse:collapse;font-size:13px}
+.ink-set-table th{text-align:left;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;padding:8px 8px 8px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-set-table td{padding:10px 8px 10px 0;border-bottom:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);vertical-align:top}
+.ink-set-table tr:last-child td{border-bottom:none}
 .ink-side{box-sizing:border-box;width:100%;padding:8px 10px;border-top:.5px solid var(--dsw-alias-border-l1)}
 .ink-side-head{display:flex;align-items:center;gap:6px;width:100%;padding:0 0 5px;border:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
 .ink-side-title{font-weight:640}
@@ -1071,22 +1088,48 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Settings page: the credential form plus the recent sync runs.
+     * One settings row, matching the shell's own rows: 16px vertical padding, a
+     * hairline separator, a 14/22 title with a 12/18 description, and the control
+     * on the right. Copied from `dsh-client-ui-settings-general` rather than
+     * invented, so this tab does not look foreign next to 通用设置.
+     */
+    function SettingRow({ title, description, children, last = false }) {
+      return h('div', { className: 'ink-row' + (last ? ' ink-row-last' : '') },
+        h('div', { className: 'ink-row-text' },
+          h('div', { className: 'ink-row-title' }, title),
+          description === undefined || description === null
+            ? null
+            : h('div', { className: 'ink-row-desc' }, description),
+        ),
+        children === undefined ? null : h('div', { className: 'ink-row-control' }, children),
+      )
+    }
+
+    /**
+     * Settings page: credential, sync facts and the recent runs.
      *
-     * Both moved here because they are account-level configuration and health,
-     * not something to keep inside the dashboard or a conversation.
+     * Typography and spacing follow the shell's General section — same row
+     * height, same hairline separators, same title/description sizes — so this
+     * tab reads as part of Settings rather than a page bolted onto it.
      */
     function SettingsPanel() {
       const view = useSnapshot()
       const state = view.snapshot?.state
       const health = healthOf(view.snapshot)
+      const config = view.snapshot?.config
       const credential = state?.credential ?? { configured: false }
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
       const [editing, setEditing] = React.useState(false)
 
       const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
-      const config = view.snapshot?.config
+
+      // First paint happens before /state answers; reading config here would throw.
+      if (view.snapshot === null) {
+        return h('div', { className: 'ink-settings' },
+          h('style', null, CSS),
+          h('div', { className: 'ink-row-desc', style: { padding: '16px 0' } }, '读取中…'))
+      }
 
       const sync = async () => {
         setBusy(true)
@@ -1106,111 +1149,112 @@ window.__ModuleLoader__.load({
         h('td', { className: row.ok ? 'ink-status-ok' : 'ink-status-bad' }, row.ok ? '成功' : '失败'),
         h('td', { className: 'ink-num' }, (row.ms ?? 0) + ' ms'),
         h('td', null, row.full ? '全量' : '增量'),
+        h('td', null,
+          row.trigger === 'watchdog' ? '宿主兜底'
+            : row.trigger === 'cron' ? 'cron'
+              : row.trigger === 'manual' ? '手动'
+                : '宿主定时'),
         h('td', null, row.ok
           ? Object.keys(row.report ?? {}).filter((key) => row.report[key] === 'ok').join(' · ')
           : (row.message ?? row.kind ?? '')),
       ))
 
+      const cronDead = state?.syncHistory?.at(-1)?.trigger === 'watchdog'
+
       return h('div', { className: 'ink-settings' },
         h('style', null, CSS),
-        h('div', { className: 'ink-dash-inner' },
-          h('div', { className: 'ink-dash-head' },
-            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
-            h('span', { className: 'ink-dash-meta' },
-              state?.lastSync ? '已同步 · 更新于 ' + since(state.lastSync.at) : '尚未同步'),
-            h('span', { className: 'ink-grow' }),
-            h('button', {
-              className: 'ink-btn', type: 'button',
-              disabled: busy || credential.configured !== true,
-              onClick: sync,
-            }, busy ? '同步中…' : '立即同步'),
-          ),
 
-          h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '登录凭据',
-              h('span', { className: 'ink-dash-hint' }, '只存在本机 DSH 凭据库，不写入配置文件')),
-            credential.configured === true && editing === false
-              ? h('div', { className: 'ink-dash-meta' },
-                '已配置' + (credential.source ? '（来源：' + credential.source + '）' : ''),
-                credential.expired === true ? ' · 登录态已失效' : '',
-                ' ',
-                h('button', {
-                  className: 'ink-btn', type: 'button', style: { marginLeft: '8px' },
-                  onClick: () => setEditing(true),
-                }, '更换 token'))
-              : h(TokenForm, {
+        h('div', { className: 'ink-set-section' },
+          h(SettingRow, {
+            title: 'uaa-token',
+            description: credential.configured === true
+              ? '已配置（来源：' + (credential.source ?? '未知') + '）' + (credential.expired === true ? ' · 登录态已失效' : '')
+              : '把端砚登录态里的 uaa-token 填进来，只存在本机 DSH 凭据库',
+          }, credential.configured === true && editing === false
+            ? h('button', { className: 'ink-set-btn', type: 'button', onClick: () => setEditing(true) }, '更换')
+            : null),
+          credential.configured !== true || editing
+            ? h('div', { className: 'ink-set-form' },
+              h(TokenForm, {
                 onSaved: async () => {
                   setEditing(false)
                   await view.refresh(true)
                 },
-              }),
-          ),
-
-          h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '同步',
-              h('span', { className: 'ink-dash-hint' },
-                state?.lastSync ? '上次 ' + since(state.lastSync.at) + ' · ' + (state.lastSync.ms ?? 0) + ' ms' : '尚未同步')),
-            config === undefined
-              ? null
-              : h('table', { className: 'ink-table' },
-                h('tbody', null,
-                  h('tr', null, h('td', { style: { width: '120px' } }, '调度'), h('td', null,
-                    config.schedule === 'cron'
-                      ? '系统 cron（宿主只在启动时同步一次）'
-                      : '宿主自轮询（多实例会重复拉取）')),
-                  config.schedule === 'cron'
-                    ? null
-                    : h('tr', null, h('td', null, '余额 / 窗口 / 墨点包'),
-                      h('td', null, '每 ' + (config.refreshMs / 1000) + ' 秒（增量：2 个接口）')),
-                  config.schedule === 'cron'
-                    ? null
-                    : h('tr', null, h('td', null, '汇总 + 请求记录'),
-                      h('td', null, '每 ' + (config.summaryRefreshMs / 1000) + ' 秒（全量：含今日/区间汇总与日志落库）')),
-                  h('tr', null, h('td', null, '接口地址'), h('td', null, config.baseUrl ?? '—')),
-                  h('tr', null, h('td', null, '凭据引用'), h('td', null, config.tokenRef ?? '—')),
-                  h('tr', null, h('td', null, '本地记录'), h('td', null,
-                    (state?.storeRows ?? 0) + ' 条 · ' + (config.dataDir ?? '') + '/logs.jsonl')),
-                )),
-          ),
-
-          config?.schedule === 'cron'
-            ? h('div', { className: 'ink-dash-section' },
-              h('div', { className: 'ink-dash-h' }, '定时任务'),
-              state?.lastSync !== null && state?.lastSync !== undefined
-                && Date.now() - state.lastSync.at > Math.max(2 * (config.summaryRefreshMs ?? 300000), 600000)
-                ? h('div', { className: 'ink-dash-meta ink-err' },
-                  '数据已经 ' + since(state.lastSync.at) + '没更新，定时任务可能没在跑。')
-                : null,
-              h('div', { className: 'ink-dash-meta' }, '同机只应有一个写入者，多实例共用这份镜像。安装：'),
-              h('code', { className: 'ink-cmd' },
-                'sh ' + (config.packageDir ?? '<插件目录>') + '/bin/install-cron.sh'),
-              h('div', { className: 'ink-dash-meta' },
-                '这会写入一条每 5 分钟的 crontab 条目（可重复执行，不会叠加；加 --remove 可移除）。'),
-              state?.syncHistory?.at(-1)?.trigger === 'watchdog'
-                ? h('div', { className: 'ink-dash-meta ink-err' },
-                  '最近一次同步是宿主兜底做的——说明 cron 没在跑。装上上面的条目后会自动退出兜底。')
-                : null,
-            )
+              }))
             : null,
-
-          h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '最近同步记录',
-              h('span', { className: 'ink-dash-hint' }, '最近 ' + Math.min(20, history.length) + ' 次')),
-            history.length === 0
-              ? h('div', { className: 'ink-empty-hint' }, '还没有同步记录')
-              : h('table', { className: 'ink-table' },
-                h('thead', null, h('tr', null,
-                  h('th', null, '时间'), h('th', null, '结果'), h('th', { style: { textAlign: 'right' } }, '耗时'),
-                  h('th', null, '范围'), h('th', null, '明细'))),
-                h('tbody', null, rows)),
-          ),
-
-          state?.lastSync?.ok === false
-            ? h('div', { className: 'ink-dash-meta ink-err' },
-              '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
-            : null,
-          error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
         ),
+
+        h('div', { className: 'ink-set-section' },
+          h(SettingRow, {
+            title: '调度',
+            description: config?.schedule === 'cron'
+              ? '系统 cron 驱动；宿主只在启动时同步，并在数据超过 1.5 个周期未更新时兜底'
+              : '宿主自轮询（仅在只跑一个实例时正确）',
+          }, h('div', { className: 'ink-row-value' },
+            config?.schedule === 'cron' ? '系统 cron' : '宿主自轮询')),
+          config === undefined || config.schedule === 'cron'
+            ? null
+            : h(SettingRow, {
+              title: '同步间隔',
+              description: '增量只取余额与窗口；全量额外抓汇总并把请求记录落库',
+            }, h('div', { className: 'ink-row-value' },
+              ((config.refreshMs ?? 0) / 1000) + ' 秒 / ' + ((config.summaryRefreshMs ?? 0) / 1000) + ' 秒')),
+          h(SettingRow, {
+            title: '上次同步',
+            description: health.label,
+          }, h('div', { className: 'ink-row-value' },
+            state?.lastSync ? since(state.lastSync.at) + ' · ' + (state.lastSync.ms ?? 0) + ' ms' : '从未')),
+          h(SettingRow, { title: '接口地址' }, h('div', { className: 'ink-row-value' }, config?.baseUrl ?? '—')),
+          h(SettingRow, { title: '凭据引用' }, h('div', { className: 'ink-row-value' }, config?.tokenRef ?? '—')),
+          h(SettingRow, {
+            title: '本地记录',
+            description: config?.dataDir ? config.dataDir + '/logs.jsonl' : undefined,
+            last: true,
+          }, h('div', { className: 'ink-row-value' }, (state?.storeRows ?? 0) + ' 条')),
+        ),
+
+        config?.schedule === 'cron'
+          ? h('div', { className: 'ink-set-section' },
+            h(SettingRow, {
+              title: '定时任务',
+              description: cronDead
+                ? '最近一次是宿主兜底同步——说明 cron 没在跑。装上下面的条目后兜底会自动退出。'
+                : '同机只应有一个写入者，多实例共用这份镜像',
+              last: true,
+            }),
+            h('div', { className: 'ink-set-code' },
+              h('code', null, 'sh ' + (config.packageDir ?? '<插件目录>') + '/bin/install-cron.sh')),
+            h('div', { className: 'ink-set-foot' },
+              '每 5 分钟一条；可重复执行不会叠加，加 --remove 可移除。'),
+          )
+          : null,
+
+        h('div', { className: 'ink-set-section' },
+          h('div', { className: 'ink-set-head' },
+            h('span', { className: 'ink-row-title' }, '最近同步记录'),
+            h('span', { className: 'ink-row-desc' }, '最近 ' + Math.min(20, history.length) + ' 次'),
+            h('span', { className: 'ink-grow' }),
+            h('button', {
+              className: 'ink-set-btn', type: 'button',
+              disabled: busy || credential.configured !== true,
+              onClick: sync,
+            }, busy ? '同步中…' : '立即同步'),
+          ),
+          history.length === 0
+            ? h('div', { className: 'ink-row-desc', style: { padding: '12px 0' } }, '还没有同步记录')
+            : h('table', { className: 'ink-set-table' },
+              h('thead', null, h('tr', null,
+                h('th', null, '时间'), h('th', null, '结果'),
+                h('th', { style: { textAlign: 'right' } }, '耗时'),
+                h('th', null, '范围'), h('th', null, '触发'), h('th', null, '明细'))),
+              h('tbody', null, rows)),
+        ),
+
+        state?.lastSync?.ok === false
+          ? h('div', { className: 'ink-row-desc ink-err' },
+            '上次同步失败：' + (state.lastSync.message ?? state.lastSync.kind ?? '未知原因'))
+          : null,
+        error === null ? null : h('div', { className: 'ink-row-desc ink-err' }, error),
       )
     }
 
