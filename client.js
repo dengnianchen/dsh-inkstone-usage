@@ -277,7 +277,8 @@ window.__ModuleLoader__.load({
 .ink-btn{padding:4px 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer}
 .ink-btn:hover{background:var(--dsw-alias-bg-layer-2)}
 .ink-btn:disabled{opacity:.5;cursor:default}
-.ink-btn-primary{border-color:transparent;background:var(--dsw-alias-brand-primary);color:#fff}
+.ink-btn-primary{border-color:transparent;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base)}
+.ink-btn-primary:hover{opacity:.88}
 .ink-input{box-sizing:border-box;width:100%;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
 .ink-note{margin-top:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ink-err{color:var(--dsw-alias-state-error-primary)}
@@ -371,7 +372,7 @@ window.__ModuleLoader__.load({
 .ink-seg button{padding:4px 11px;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:11.5px;cursor:pointer}
 .ink-seg button+button{border-left:.5px solid var(--dsw-alias-border-l1)}
 .ink-seg button:hover{background:var(--dsw-alias-bg-layer-2)}
-.ink-seg button[data-on=true]{background:var(--dsw-alias-brand-primary);color:#fff}
+.ink-seg button[data-on=true]{background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base);font-weight:600}
 .ink-sel{padding:4px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
 .ink-pager{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .ink-empty-hint{font-size:11.5px;color:var(--dsw-alias-label-secondary);padding:12px 0}
@@ -1384,8 +1385,8 @@ window.__ModuleLoader__.load({
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
                 ...[
-                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
-                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                  ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'], ['all', '全部'],
                 ].map(([value, label]) => h('button', {
                   key: value, type: 'button', 'data-on': span === value,
                   onClick: () => { setSpan(value); setPage(1) },
@@ -1730,8 +1731,8 @@ window.__ModuleLoader__.load({
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
                 ...[
-                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
-                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                  ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'], ['all', '全部'],
                 ].map(([value, label]) => h('button', {
                   key: value, type: 'button', 'data-on': span === value,
                   onClick: () => { setSpan(value); setPage(1) },
@@ -2076,8 +2077,8 @@ window.__ModuleLoader__.load({
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
                 ...[
-                  ['today', '今天'], ['24h', '24 小时'], ['48h', '48 小时'],
-                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'],
+                  ['24h', '24 小时'], ['48h', '48 小时'],
+                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'], ['all', '全部'],
                 ].map(([value, label]) => h('button', {
                   key: value, type: 'button', 'data-on': span === value,
                   onClick: () => { setSpan(value); setPage(1) },
