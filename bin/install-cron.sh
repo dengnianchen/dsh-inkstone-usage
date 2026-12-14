@@ -2,6 +2,9 @@
 # Install (or refresh) the crontab entry that drives dsh-inkstone-usage.
 #
 #   bin/install-cron.sh            # every 5 minutes, current DSH_HOME
+#   bin/install-cron.sh 1          # every minute; sync.mjs then runs the cheap
+#                                  # incremental most minutes and a full sync on
+#                                  # the summary cadence (default 5 min)
 #   bin/install-cron.sh 2          # every 2 minutes
 #   bin/install-cron.sh --remove   # drop the entry
 #   bin/install-cron.sh --print    # show the line without touching crontab

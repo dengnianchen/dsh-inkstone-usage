@@ -28,7 +28,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.10
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.12
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -83,11 +83,15 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 装了插件后跑一次即可（幂等，可重复执行）：
 
 ```sh
-sh <插件目录>/bin/install-cron.sh        # 每 5 分钟
-sh <插件目录>/bin/install-cron.sh 2      # 每 2 分钟
+sh <插件目录>/bin/install-cron.sh        # 每 5 分钟（每次都是全量同步）
+sh <插件目录>/bin/install-cron.sh 1      # 每 1 分钟：多数是增量，每 5 分钟一次全量
 sh <插件目录>/bin/install-cron.sh --print   # 只看会写入什么
 sh <插件目录>/bin/install-cron.sh --remove  # 移除
 ```
+
+`bin/sync.mjs` 默认 `--mode auto`：距上次**全量**不足 `summaryRefreshMs` 时只做增量（余额 / 窗口 / 墨点包，2 个接口），超过了才做全量（再加今日与区间汇总、请求记录落库）。所以想恢复原来的「60 秒增量 + 300 秒全量」节奏，把 cron 设成每 1 分钟即可，只有一条 crontab 条目。也可以 `--mode full` / `--incremental` 强制指定。
+
+**忘了装 cron 也不会停摆**：cron 模式下宿主每 30 秒看一眼镜像，一旦超过 1.5 个全量周期（默认 7.5 分钟）没更新，就自己同步一次兜底，并在设置页标注「最近一次同步是宿主兜底做的」。兜底用 `sync.lock` 加锁，多实例同时醒来时只有一台真正去拉。装好 cron 之后兜底会自动退出，因为镜像不会再变旧。
 
 插件目录在 **设置 → 端砚墨点 → 定时任务** 里直接给出。
 
@@ -146,6 +150,8 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.12` — 修掉"切到 cron 后不装 crontab 就再也不同步"：cron 模式下宿主增加兜底看门狗（超 7.5 分钟未更新即自行同步，带 `sync.lock` 防多实例重复），设置页据此提示 cron 未运行。
+- `0.1.0-alpha.11` — `bin/sync.mjs` 增加 `--mode auto|full|incremental`：auto 按距上次全量的时间自动选深度，一条每分钟的 cron 就能复现「60 秒增量 + 5 分钟全量」；同步记录的「范围」列随之重新出现增量行。
 - `0.1.0-alpha.10` — 侧栏进度条改为显示剩余量（原来显示已用量）；颜色仍按已用比例判断，剩得越少越醒目。
 - `0.1.0-alpha.9` — 默认调度改为系统 cron（多实例共用一份镜像，避免重复拉取与互相覆盖）；新增 `bin/install-cron.sh` 幂等安装器；设置页显示 cron 条目与"多久没同步"的告警。
 - `0.1.0-alpha.8` — 余额概览与近 1 小时 TPM/RPM 折线移到左侧栏底部（原输入框下方的浮标已移除，那处信息与会话无关）；token 设置与同步记录移入 **设置 → 端砚墨点**；移除看板里与面积图重复的近 14 天柱状图。

@@ -23,6 +23,12 @@
  *   --base-url <url>      console origin override
  *   --token-ref <name>    credential reference (default INKSTONE_UAA_TOKEN)
  *   --history-days <n>    days in the range summary (7–31, default 14)
+ *   --mode <m>            auto (default) | full | incremental
+ *                         `auto` runs the cheap sync (balance / windows /
+ *                         packages) unless the last full sync is older than
+ *                         `summaryRefreshMs`, so a 1-minute crontab costs two
+ *                         requests a minute and still refreshes summaries and
+ *                         request rows every five.
  *   --quiet               print nothing on success
  *   --json                print the resulting state as JSON
  */
@@ -41,6 +47,10 @@ function parseArgs(argv) {
     const key = token.slice(2)
     if (key === 'quiet' || key === 'json') {
       out[key] = true
+      continue
+    }
+    if (key === 'full' || key === 'incremental') {
+      out.mode = key
       continue
     }
     const value = argv[index + 1]
@@ -118,14 +128,24 @@ const engine = createEngine({
 })
 
 await engine.load()
-const state = await engine.synchronize({ full: true })
+
+// Decide the sync depth. `auto` keeps the Host's two-interval behaviour while
+// living inside a single crontab line: cheap runs in between, full ones on the
+// summary cadence.
+const requestedMode = args.mode ?? 'auto'
+const full = requestedMode === 'full'
+  ? true
+  : requestedMode === 'incremental'
+    ? false
+    : engine.autoDepth()
+const state = await engine.synchronize({ full, trigger: 'cron' })
 
 if (args.json === true) {
   process.stdout.write(`${JSON.stringify(state)}\n`)
 } else if (args.quiet !== true) {
   const balance = state.balance?.remainingCredits
   process.stdout.write(
-    `[inkstone] 剩余 ${balance === null || balance === undefined ? '—' : balance} 墨点`
+    `[inkstone] ${full ? '全量' : '增量'}同步 · 剩余 ${balance === null || balance === undefined ? '—' : balance} 墨点`
     + `，今日 ${state.today?.consumedCredits ?? '—'}，请求 ${state.today?.requestCount ?? '—'}，`
     + `同步于 ${new Date(state.lastSync?.at ?? Date.now()).toLocaleString('zh-CN')}\n`,
   )
