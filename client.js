@@ -18,6 +18,7 @@ window.__ModuleLoader__.load({
   id: '@dyapple/dsh-inkstone-usage',
   factory(require) {
     const React = require('react')
+    const { createPortal } = require('react-dom')
     const h = React.createElement
 
     /** Host route prefix registered by index.js. */
@@ -311,6 +312,29 @@ window.__ModuleLoader__.load({
 .ink-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-row-last{border-bottom:none}
 .ink-row-text{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;padding-right:48px}
+.ink-drawer-mask{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.28);animation:ink-fade .15s ease}
+.ink-drawer{position:fixed;top:0;right:0;bottom:0;z-index:71;box-sizing:border-box;width:min(420px,92vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);border-left:.5px solid var(--dsw-alias-border-l2);box-shadow:-8px 0 24px rgba(0,0,0,.12);animation:ink-slide .18s ease;color:var(--dsw-alias-label-primary)}
+@keyframes ink-fade{from{opacity:0}to{opacity:1}}
+@keyframes ink-slide{from{transform:translateX(16px);opacity:.6}to{transform:translateX(0);opacity:1}}
+@media (prefers-reduced-motion:reduce){.ink-drawer,.ink-drawer-mask{animation:none}}
+.ink-drawer-head{display:flex;align-items:center;gap:8px;padding:16px 18px 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-drawer-title{font-size:14px;font-weight:600;line-height:22px}
+.ink-drawer-body{flex:1;overflow-y:auto;padding:4px 18px 24px}
+.ink-drawer-group{padding:14px 0 4px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-drawer-group:last-child{border-bottom:none}
+.ink-drawer-group-title{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);margin-bottom:8px}
+.ink-drawer-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:5px 0}
+.ink-drawer-label{font-size:12px;color:var(--dsw-alias-label-secondary);flex:0 0 auto}
+.ink-drawer-value{font-size:12px;color:var(--dsw-alias-label-primary);text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ink-drawer-value-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}
+.ink-drawer-id{display:flex;align-items:center;gap:6px;justify-content:flex-end;min-width:0}
+.ink-drawer-copy{border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;padding:2px 4px;border-radius:4px;font:inherit;font-size:11px;flex:0 0 auto}
+.ink-drawer-copy:hover{background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ink-drawer-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;line-height:18px;border:.5px solid var(--dsw-alias-border-l2)}
+.ink-drawer-tag-ok{color:var(--dsw-alias-state-success-primary)}
+.ink-drawer-tag-bad{color:var(--dsw-alias-state-error-primary)}
+.ink-clickable{cursor:pointer}
+.ink-clickable:hover td{background:var(--dsw-alias-bg-layer-2)}
 .ink-row-title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
 .ink-row-desc{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
 .ink-row-control{display:flex;align-items:center;gap:8px;flex:none;max-width:52%}
@@ -1275,6 +1299,139 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Right-hand drawer with one request's detail, mirroring the console's
+     * 「调用详情」.
+     *
+     * Local values paint immediately; TTFT and 供应商 exist only on the platform's
+     * detail endpoint, so they arrive a moment later (or not at all, when the
+     * token is expired) — the drawer says so rather than showing a blank.
+     * @param {{id: string, onClose: () => void}} props - request id and closer.
+     */
+    function RequestDrawer({ id, onClose }) {
+      const [detail, setDetail] = React.useState(null)
+      const [loading, setLoading] = React.useState(true)
+      const [error, setError] = React.useState(null)
+      const [copied, setCopied] = React.useState(false)
+
+      React.useEffect(() => {
+        let disposed = false
+        setLoading(true)
+        getJson('/request?id=' + encodeURIComponent(id))
+          .then((body) => {
+            if (disposed) return
+            setDetail(body?.detail ?? null)
+            setError(null)
+          })
+          .catch((problem) => {
+            if (disposed) return
+            setError(problem instanceof Error ? problem.message : String(problem))
+          })
+          .finally(() => {
+            if (!disposed) setLoading(false)
+          })
+        return () => { disposed = true }
+      }, [id])
+
+      React.useEffect(() => {
+        const onKey = (event) => { if (event.key === 'Escape') onClose() }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [onClose])
+
+      const row = detail?.row ?? null
+      const extra = detail?.extra ?? null
+      const remote = detail?.remote === true
+
+      const copyId = () => {
+        try {
+          void navigator.clipboard.writeText(id)
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1500)
+        } catch {
+          // Clipboard may be unavailable; the id stays selectable.
+        }
+      }
+
+      const line = (label, value) => h('div', { className: 'ink-drawer-row', key: label },
+        h('span', { className: 'ink-drawer-label' }, label),
+        h('span', { className: 'ink-drawer-value' }, value))
+
+      const seconds = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(3) + ' 秒' : '—')
+      const createdAt = row?.createdAt ?? extra?.createdAt ?? null
+
+      return createPortal(h(React.Fragment, null,
+        h('style', null, CSS),
+        h('div', { className: 'ink-drawer-mask', onClick: onClose }),
+        h('aside', { className: 'ink-drawer', role: 'dialog', 'aria-label': '调用详情' },
+          h('div', { className: 'ink-drawer-head' },
+            h('span', { className: 'ink-drawer-title' }, '调用详情'),
+            h('span', { className: 'ink-grow' }),
+            h('button', { className: 'ink-drawer-copy', type: 'button', onClick: onClose, 'aria-label': '关闭' }, '✕'),
+          ),
+          h('div', { className: 'ink-drawer-body' },
+            error !== null
+              ? h('div', { className: 'ink-row-desc ink-err', style: { padding: '12px 0' } }, error)
+              : null,
+            loading && row === null
+              ? h('div', { className: 'ink-row-desc', style: { padding: '12px 0' } }, '读取中…')
+              : null,
+
+            h('div', { className: 'ink-drawer-group' },
+              h('div', { className: 'ink-drawer-group-title' }, '基础信息'),
+              line('调用时间', createdAt ? new Date(createdAt).toLocaleString('zh-CN') : '—'),
+              line('调用模型', row?.model ?? extra?.model ?? '—'),
+              line('API Key', row?.keyName ?? extra?.apiKeyMasked ?? '—'),
+              line('总耗时', seconds(row?.durationMs ?? extra?.durationMs)),
+              line('TTFT', Number.isFinite(extra?.ttftSeconds) ? extra.ttftSeconds + ' 秒' : (remote ? '—' : '需联网获取')),
+              line('调用方式', (row?.stream ?? extra?.isStream) ? '流式' : '非流式'),
+              h('div', { className: 'ink-drawer-row' },
+                h('span', { className: 'ink-drawer-label' }, 'request_id'),
+                h('span', { className: 'ink-drawer-id' },
+                  h('span', { className: 'ink-drawer-value ink-drawer-value-mono' }, id),
+                  h('button', { className: 'ink-drawer-copy', type: 'button', onClick: copyId }, copied ? '已复制' : '复制'),
+                ),
+              ),
+              h('div', { className: 'ink-drawer-row' },
+                h('span', { className: 'ink-drawer-label' }, '状态'),
+                h('span', {
+                  className: 'ink-drawer-tag ' + (row?.status === 'SUCCEEDED' ? 'ink-drawer-tag-ok' : 'ink-drawer-tag-bad'),
+                }, row?.status === 'SUCCEEDED' ? '成功' : (row?.status ?? '—')),
+              ),
+              extra?.errorMessage
+                ? h('div', { className: 'ink-drawer-row' },
+                  h('span', { className: 'ink-drawer-label' }, '错误'),
+                  h('span', { className: 'ink-drawer-value ink-err' }, extra.errorMessage))
+                : null,
+            ),
+
+            h('div', { className: 'ink-drawer-group' },
+              h('div', { className: 'ink-drawer-group-title' }, 'Token 消耗'),
+              line('总 Token', fmt(row?.totalTokens ?? extra?.totalTokens ?? null)),
+              Number.isFinite(row?.promptTokens) ? line('输入 Token', fmt(row.promptTokens)) : null,
+              Number.isFinite(row?.cacheTokens) ? line('其中缓存命中', fmt(row.cacheTokens)) : null,
+              Number.isFinite(row?.outputTokens) ? line('输出 Token', fmt(row.outputTokens)) : null,
+            ),
+
+            h('div', { className: 'ink-drawer-group' },
+              h('div', { className: 'ink-drawer-group-title' }, '墨点消耗'),
+              line('总墨点', fmt(row?.consumedCredits ?? extra?.deductedCredits ?? null)),
+            ),
+
+            h('div', { className: 'ink-drawer-group' },
+              h('div', { className: 'ink-drawer-group-title' }, '供应商'),
+              line('供应商', extra?.suppliers?.length ? extra.suppliers.join(' · ') : (remote ? '—' : '需联网获取')),
+            ),
+
+            remote
+              ? null
+              : h('div', { className: 'ink-row-desc', style: { paddingTop: '12px' } },
+                'TTFT 与供应商只在平台详情接口里有，本次未取到（离线或登录态失效）。'),
+          ),
+        ),
+      ), document.body)
+    }
+
     /** Full-page dashboard, opened from the left sidebar above the workspace list. */
     function Dashboard() {
       const view = useSnapshot()
@@ -1301,6 +1458,7 @@ window.__ModuleLoader__.load({
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
       const [rateMinutes, setRateMinutes] = React.useState(60)
+      const [detailId, setDetailId] = React.useState(null)
       const rates = useRates(rateMinutes, snapshot?.state?.lastSync?.at ?? reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
 
@@ -1340,7 +1498,14 @@ window.__ModuleLoader__.load({
         h('td', null, statusLabel(pkg.status)),
       ))
 
-      const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', { key: row.id ?? index },
+      const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', {
+        key: row.id ?? index,
+        className: row.id === null || row.id === undefined ? undefined : 'ink-clickable',
+        title: row.id ?? undefined,
+        onClick: row.id === null || row.id === undefined
+          ? undefined
+          : () => setDetailId(row.id),
+      },
         h('td', { className: 'ink-num' },
           row.createdAt
             ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -1563,6 +1728,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ink-dash-section' },
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, '用量明细',
+              h('span', { className: 'ink-dash-hint' }, '点击任意一行查看调用详情'),
                 h('span', { className: 'ink-dash-hint' },
                   (logs.data?.spanLabel ?? '') + (logs.data ? ' · 共 ' + logs.data.total + ' 条' : ''))),
               h('span', { className: 'ink-grow' }),
@@ -1618,6 +1784,9 @@ window.__ModuleLoader__.load({
             : null,
           error === null ? null : h('div', { className: 'ink-dash-meta ink-err' }, error),
         ),
+        detailId === null
+          ? null
+          : h(RequestDrawer, { id: detailId, onClose: () => setDetailId(null) }),
       )
     }
 

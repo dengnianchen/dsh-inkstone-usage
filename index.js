@@ -167,6 +167,11 @@ export function apply(ctx, rawConfig) {
           sendJson(res, 200, { ok: true, stats })
           return
         }
+        if (action === 'request' && (req.method === 'GET' || req.method === 'HEAD')) {
+          const detail = await engine.fetchRequestDetail(url.searchParams.get('id') ?? '')
+          sendJson(res, 200, { ok: true, detail })
+          return
+        }
         if (action === 'rates' && (req.method === 'GET' || req.method === 'HEAD')) {
           const rates = await engine.fetchRates({
             minutes: url.searchParams.get('minutes') ?? undefined,
