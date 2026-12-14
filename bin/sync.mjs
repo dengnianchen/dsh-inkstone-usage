@@ -133,17 +133,12 @@ await engine.load()
 // living inside a single crontab line: cheap runs in between, full ones on the
 // summary cadence.
 const requestedMode = args.mode ?? 'auto'
-let full
-if (requestedMode === 'full') {
-  full = true
-} else if (requestedMode === 'incremental') {
-  full = false
-} else {
-  const lastFull = (engine.state.syncHistory ?? []).filter((row) => row.full === true).at(-1)
-  const lastFullAt = lastFull?.at ?? 0
-  full = Date.now() - lastFullAt >= config.summaryRefreshMs * 0.9
-}
-const state = await engine.synchronize({ full })
+const full = requestedMode === 'full'
+  ? true
+  : requestedMode === 'incremental'
+    ? false
+    : engine.autoDepth()
+const state = await engine.synchronize({ full, trigger: 'cron' })
 
 if (args.json === true) {
   process.stdout.write(`${JSON.stringify(state)}\n`)

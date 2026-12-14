@@ -248,15 +248,31 @@ export function apply(ctx, rawConfig) {
         await engine.synchronize({ full: true })
         if (disposed) return
       }
-      if (config.schedule === 'cron') return
-      timers.push(
-        setInterval(() => {
-          void engine.synchronize({ full: false }).catch(() => {})
-        }, config.refreshMs),
-        setInterval(() => {
-          void engine.synchronize({ full: true }).catch(() => {})
-        }, config.summaryRefreshMs),
-      )
+      if (config.schedule === 'host') {
+        // One writer by construction: only correct when this is the only instance.
+        timers.push(
+          setInterval(() => {
+            void engine.synchronize({ full: false }).catch(() => {})
+          }, config.refreshMs),
+          setInterval(() => {
+            void engine.synchronize({ full: true }).catch(() => {})
+          }, config.summaryRefreshMs),
+        )
+        return
+      }
+
+      // cron mode: the system owns the clock. But a missing or broken crontab
+      // must not leave the mirror frozen, so watch it and take over when the
+      // data goes stale — with a lock so several instances still sync once.
+      timers.push(setInterval(() => {
+        void (async () => {
+          await engine.reloadIfChanged()
+          if (engine.staleness() < engine.staleAfter()) return
+          if (engine.state.credential?.configured !== true) return
+          if (!(await engine.claimSync())) return
+          await engine.synchronize({ full: engine.autoDepth(), trigger: 'watchdog' }).catch(() => {})
+        })().catch(() => {})
+      }, 30000))
     })()
 
     return () => {

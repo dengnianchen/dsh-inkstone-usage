@@ -1186,6 +1186,10 @@ window.__ModuleLoader__.load({
                 'sh ' + (config.packageDir ?? '<插件目录>') + '/bin/install-cron.sh'),
               h('div', { className: 'ink-dash-meta' },
                 '这会写入一条每 5 分钟的 crontab 条目（可重复执行，不会叠加；加 --remove 可移除）。'),
+              state?.syncHistory?.at(-1)?.trigger === 'watchdog'
+                ? h('div', { className: 'ink-dash-meta ink-err' },
+                  '最近一次同步是宿主兜底做的——说明 cron 没在跑。装上上面的条目后会自动退出兜底。')
+                : null,
             )
             : null,
 
