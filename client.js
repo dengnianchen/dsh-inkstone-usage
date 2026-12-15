@@ -1337,7 +1337,7 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
           : h(React.Fragment, null,
             h('button', {
-              className: 'ink-side-body', type: 'button', onClick: () => onOpen(),
+              className: 'ink-side-body', type: 'button', onClick: () => onOpen('top'),
               title: '打开端砚墨点看板',
             },
               h('div', { className: 'ink-side-value' },
@@ -2062,18 +2062,28 @@ window.__ModuleLoader__.load({
         const openDashboard = (section) => {
           const layout = ctx.get('layout')
           if (layout !== undefined) layout.selectPanel(PANEL_ID)
-          if (section === 'rates') {
-            // 面板要等 /state 返回才渲染出内容，先轮询到目标区块真正有高度；
+          if (section === 'rates' || section === 'top') {
+            // 面板要等 /state 返回才渲染出内容，先轮询到目标出现；
             // 滚到位后 1 秒内再确认几次，因为数据陆续加载时的重渲染会把滚动位置复位。
             let tries = 0
             let asserts = 0
             const tick = () => {
-              const el = document.querySelector('.ink-dash-rates')
-              if (el !== null && el.getBoundingClientRect().height > 0) {
-                el.scrollIntoView({ block: 'start', behavior: asserts === 0 ? 'smooth' : 'auto' })
-                asserts += 1
-                if (asserts < 5) window.setTimeout(tick, 250)
-                return
+              if (section === 'rates') {
+                const el = document.querySelector('.ink-dash-rates')
+                if (el !== null && el.getBoundingClientRect().height > 0) {
+                  el.scrollIntoView({ block: 'start', behavior: asserts === 0 ? 'smooth' : 'auto' })
+                  asserts += 1
+                  if (asserts < 5) window.setTimeout(tick, 250)
+                  return
+                }
+              } else {
+                const dash = document.querySelector('.ink-dash')
+                if (dash !== null && dash.clientHeight > 0) {
+                  dash.scrollTop = 0
+                  asserts += 1
+                  if (asserts < 5) window.setTimeout(tick, 250)
+                  return
+                }
               }
               tries += 1
               if (tries < 200) window.setTimeout(tick, 50)
