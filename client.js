@@ -341,6 +341,12 @@ window.__ModuleLoader__.load({
 .ink-clickable-active td{background:var(--dsw-alias-bg-layer-2)}
 .ink-clickable-active td:first-child{box-shadow:inset 2px 0 0 var(--dsw-alias-label-primary)}
 .ink-drawer-busy{font-size:11px;color:var(--dsw-alias-label-secondary)}
+.ink-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;margin-left:4px;border:none;border-radius:var(--dsw-radius-md,6px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit}
+.ink-icon-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ink-icon-btn:disabled{opacity:.45;cursor:default}
+.ink-icon-btn-busy svg{animation:ink-spin .9s linear infinite}
+@keyframes ink-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ink-icon-btn-busy svg{animation:none}}
 .ink-row-title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
 .ink-row-desc{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
 .ink-row-control{display:flex;align-items:center;gap:8px;flex:none;max-width:52%}
@@ -392,6 +398,7 @@ window.__ModuleLoader__.load({
 .ink-line-wrap{position:relative;width:100%;overflow:hidden}
 .ink-line-svg{display:block;width:100%;height:auto}
 .ink-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-legend-dash{display:inline-block;width:14px;height:0;border-top:1.5px dashed currentColor;vertical-align:middle;opacity:.6;margin-right:2px}
 .ink-legend-item{display:inline-flex;align-items:center;gap:5px}
 .ink-hot{color:var(--dsw-alias-state-error-primary);font-weight:600}
 .ink-warm{color:var(--dsw-alias-state-warn-primary);font-weight:600}
@@ -811,29 +818,16 @@ window.__ModuleLoader__.load({
         guides.push(h('line', {
           key: 'tpm-limit', x1: PAD.left, x2: W - PAD.right,
           y1: tpmLimitY, y2: tpmLimitY,
-          stroke: SERIES_COLORS[0], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.8,
+          // 用默认前景色：浅色主题下是深色、深色主题下是浅色
+          stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.55,
         }))
-        guides.push(h('text', {
-          key: 'tpm-limit-label', x: PAD.left - 8, y: tpmLimitY - 4,
-          'text-anchor': 'end', 'font-size': 9, fill: SERIES_COLORS[0], opacity: 0.9,
-        }, '限额'))
       }
       if (rpmLimitY !== null && !sameLine) {
         guides.push(h('line', {
           key: 'rpm-limit', x1: PAD.left, x2: W - PAD.right,
           y1: rpmLimitY, y2: rpmLimitY,
-          stroke: SERIES_COLORS[1], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.8,
+          stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.55,
         }))
-        guides.push(h('text', {
-          key: 'rpm-limit-label', x: W - PAD.right + 6, y: rpmLimitY - 4,
-          'font-size': 9, fill: SERIES_COLORS[1], opacity: 0.9,
-        }, '限额'))
-      }
-      if (sameLine) {
-        guides.push(h('text', {
-          key: 'rpm-limit-same', x: W - PAD.right + 6, y: tpmLimitY - 4,
-          'font-size': 9, fill: 'currentColor', opacity: 0.7,
-        }, '限额'))
       }
 
       const grid = []
@@ -919,6 +913,9 @@ window.__ModuleLoader__.load({
           h('span', { className: 'ink-legend-item' },
             h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
             'RPM 右轴＝滑动 60 秒内的请求数'),
+          h('span', { className: 'ink-legend-item' },
+            h('span', { className: 'ink-legend-dash' }),
+            '限额：TPM ' + fmt(tpmLimit) + ' / RPM ' + fmt(rpmLimit)),
           bucketMinutes > 1
             ? h('span', { className: 'ink-legend-item' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
             : null,
@@ -975,6 +972,23 @@ window.__ModuleLoader__.load({
     const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
 
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
+    /** 旋转箭头图标，用于"立即同步"；busy 时整体旋转。 */
+    function syncIcon(busy) {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none',
+        'aria-hidden': true, focusable: 'false',
+      },
+        h('path', {
+          d: 'M13.5 8a5.5 5.5 0 1 1-1.9-4.16',
+          stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round',
+        }),
+        h('path', {
+          d: 'M13.6 1.9v3.1h-3.1',
+          stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        }),
+      )
+    }
+
     function PanelIcon() {
       return h('svg', { width: 16, height: 16, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': true },
         h('circle', { cx: 18, cy: 18, r: 14.5, stroke: 'currentColor', 'stroke-width': 3.2, opacity: 0.28 }),
@@ -1682,15 +1696,24 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ink-dash-head' },
             h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
             h('span', { className: 'ink-dash-title' }, '端砚墨点'),
-            h('span', { className: 'ink-dash-meta' }, health.label),
-            h('span', { className: 'ink-grow' }),
             h('span', { className: 'ink-dash-meta' },
-              state?.lastSync ? '更新于 ' + since(state.lastSync.at) : '尚未同步'),
+              state?.lastSync ? '同步于 ' + since(state.lastSync.at) : '尚未同步'),
+            h('span', { className: 'ink-grow' }),
+            h('div', { className: 'ink-seg' },
+              ...[
+                ['24h', '24 小时'], ['48h', '48 小时'],
+                ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'], ['all', '全部'],
+              ].map(([value, label]) => h('button', {
+                key: value, type: 'button', 'data-on': span === value,
+                onClick: () => { setSpan(value); setPage(1) },
+              }, label))),
             h('button', {
-              className: 'ink-btn', type: 'button',
+              className: 'ink-icon-btn' + (busy ? ' ink-icon-btn-busy' : ''), type: 'button',
+              title: busy ? '同步中…' : '立即同步',
+              'aria-label': busy ? '同步中' : '立即同步',
               disabled: busy || credential.configured !== true,
               onClick: sync,
-            }, busy ? '同步中…' : '立即同步'),
+            }, syncIcon(busy)),
           ),
 
           credential.configured !== true
@@ -1718,14 +1741,6 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, timeline.data?.hourly === true ? '模型墨点趋势（按小时）' : '模型墨点趋势'),
               h('span', { className: 'ink-grow' }),
-              h('div', { className: 'ink-seg' },
-                ...[
-                  ['24h', '24 小时'], ['48h', '48 小时'],
-                  ['7d', '7 天'], ['14d', '14 天'], ['30d', '30 天'], ['all', '全部'],
-                ].map(([value, label]) => h('button', {
-                  key: value, type: 'button', 'data-on': span === value,
-                  onClick: () => { setSpan(value); setPage(1) },
-                }, label))),
             ),
             timeline.loading
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')

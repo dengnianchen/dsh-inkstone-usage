@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.29
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.30
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.30` — 界面整理：限额虚线改用默认前景色（浅色主题深色、深色主题浅色）并去掉图内“限额”文字，改在图例显示「限额：TPM … / RPM …」；页头把「更新于 x」移到左侧替代「已同步」，文案改为「同步于 x 秒前」；时间段切换移到页头右侧，「立即同步」改为无边框图标按钮（同步中旋转）。
 - `0.1.0-alpha.29` — 修 TPM 柱子全是 0：`fetchRates` 做长跨度分组时只透传了 `tokens`/`fresh`，漏掉新增的 `weighted`，上层读到 undefined 就画成一排 0。语法检查发现不了这类遗漏，因此分组处改为逐字段列举并加注释。另：两条限额虚线在常见情况下重合，改为只画一条，只有当某一侧峰值超过自身限额、两条真正分开时才补画第二条。
 - `0.1.0-alpha.28` — 按平台官方公式重算 TPM：`(未命中输入 + 缓存读取 + 缓存写入)/20 + 输出`。此前用含缓存总量，峰值虚高到 369%；按官方口径历史峰值仅 19%，与“从未触发 TPM 限流”的事实一致。同时把 RPM 改为滑动 60 秒窗口——实测 51 条仍成功、53 条开始报 `rate limit reached on requests per min`（限额 50），自然分钟计数（当时仅 43）根本拟合不到这次限流。日志采集增记 `error_message`，便于事后判定失败原因。
 - `0.1.0-alpha.27` — TPM 摊分再修正：输入 token 不再压在发起的那一瞬间，而是摊在整个 prefill 窗口里（按输入/输出比例切分总时长）。840k 上下文的请求实测耗时 22–25 秒，prefill 期间平台确实在持续消耗 token。
