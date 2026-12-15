@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.21
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.22
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.22` — 设置页新增「实测频率」：从同步记录取相邻间隔中位数，反推 cron 实际隔多久跑一次，并显示全量间隔。cron 条目在用户自己的表里、插件看不见，这一行解决"改没改成功、多久一次"无从判断的问题。
 - `0.1.0-alpha.21` — 修选中行出现一排白色竖线：`box-shadow: inset 2px 0 0` 写在 `td` 上会让每个单元格都长出一条左线，改为只作用于首格。
 - `0.1.0-alpha.20` — 调用详情抽屉改为非模态：去掉遮罩，内容区自动让出右侧宽度，点另一行直接就地切换（原来必须先关抽屉）；当前行高亮标识。
 - `0.1.0-alpha.19` — 新增调用详情抽屉：点明细行从右侧滑出，字段对齐平台「调用详情」；新增 `GET /dsh-inkstone-usage/request?id=` 读本地行并按需合并平台详情（TTFT / 供应商 / 错误信息），离线时仍能打开。
