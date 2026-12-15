@@ -365,8 +365,7 @@ window.__ModuleLoader__.load({
 .ink-set-table tr:last-child td{border-bottom:none}
 .ink-side{box-sizing:border-box;width:100%;padding:8px 10px;border-top:.5px solid var(--dsw-alias-border-l1)}
 .ink-side-head{display:flex;align-items:center;gap:6px;width:100%;padding:0 0 5px}
-.ink-side-headmain{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
-.ink-side-headmain:hover .ink-side-title{color:var(--dsw-alias-brand-primary)}
+.ink-side-headmain{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;padding:0;color:var(--dsw-alias-label-primary);font-size:11.5px}
 .ink-side-tools{display:flex;align-items:center;gap:2px;flex:0 0 auto}
 .ink-side-tool{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .ink-side-tool:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
@@ -1307,10 +1306,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'ink-side' },
         h('style', null, CSS),
         h('div', { className: 'ink-side-head' },
-          h('button', {
-            className: 'ink-side-headmain', type: 'button', onClick: () => onOpen(),
-            title: '打开端砚墨点看板',
-          },
+          h('div', { className: 'ink-side-headmain' },
             h('span', { className: 'ink-dot ink-dot-' + health.tone }),
             h('span', { className: 'ink-side-title' }, '端砚墨点'),
             h('span', { className: 'ink-grow' }),
