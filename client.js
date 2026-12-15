@@ -409,6 +409,10 @@ window.__ModuleLoader__.load({
 .ink-line-wrap{position:relative;width:100%;overflow:hidden}
 .ink-line-svg{display:block;width:100%;height:auto}
 .ink-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.ink-legend-center{justify-content:center;gap:24px;margin-top:10px}
+.ink-legend-line{display:inline-flex;align-items:center;position:relative;width:18px;height:8px;flex:0 0 auto}
+.ink-legend-line-bar{position:absolute;left:0;right:0;top:50%;height:0;border-top:1.6px solid currentColor;transform:translateY(-50%)}
+.ink-legend-line-dot{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:currentColor;transform:translate(-50%,-50%)}
 .ink-legend-dash{display:inline-block;width:14px;height:0;border-top:1.5px dashed currentColor;vertical-align:middle;opacity:.6;margin-right:2px}
 .ink-legend-item{display:inline-flex;align-items:center;gap:5px}
 .ink-hot{color:var(--dsw-alias-state-error-primary);font-weight:600}
@@ -794,10 +798,8 @@ window.__ModuleLoader__.load({
       const bars = buckets.map((bucket, index) => {
         const value = tpm[index]
         if (value <= 0) return null
-        const ratio = tpmLimit !== null && tpmLimit > 0 ? value / tpmLimit : 0
-        const color = ratio >= 0.9 ? 'var(--dsw-alias-state-error-primary)'
-          : ratio >= 0.7 ? 'var(--dsw-alias-state-warn-primary)'
-            : 'var(--dsw-alias-brand-primary)'
+        // 与下方图例同一个颜色，便于把柱子和图例对应起来
+        const color = SERIES_COLORS[0]
         return h('rect', {
           key: 'b' + bucket.at,
           x: x(index) - barW / 2, y: yTpm(value),
@@ -887,10 +889,25 @@ window.__ModuleLoader__.load({
           + (bucket.tokens === undefined ? '' : ' · 含缓存总量 ' + fmt(bucket.tokens))))
       })
 
+      const legendItems = [
+        h('span', { className: 'ink-legend-item', key: 'tpm' },
+          h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
+          'TPM 左轴＝(未命中输入 + 缓存读取 + 缓存写入)/20 + 输出'),
+        h('span', { className: 'ink-legend-item', key: 'rpm' },
+          h('span', { className: 'ink-legend-line', style: { color: SERIES_COLORS[1] } },
+            h('span', { className: 'ink-legend-line-bar' }),
+            h('span', { className: 'ink-legend-line-dot' })),
+          'RPM 右轴＝滑动 60 秒内的请求数'),
+        h('span', { className: 'ink-legend-item', key: 'limit' },
+          h('span', { className: 'ink-legend-dash' }),
+          '限额：TPM ' + fmt(tpmLimit) + ' / RPM ' + fmt(rpmLimit)),
+        bucketMinutes > 1
+          ? h('span', { className: 'ink-legend-item', key: 'minute' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
+          : null,
+      ]
+
       return h('div', null,
         h('div', { className: 'ink-rate-head' },
-          h('span', { className: 'ink-rate-title' },
-            'TPM（柱·加权消耗） / RPM（线·滚动 60 秒请求数）'),
           h('span', { className: 'ink-rate-peak' },
             '峰值 TPM ' + fmt(peakTpm) + (tpmLimit ? ' · ' + ((peakTpm / tpmLimit) * 100).toFixed(0) + '%' : '')
             + ' ／ 峰值 RPM ' + fmt(peakRpm) + (rpmLimit ? ' · ' + ((peakRpm / rpmLimit) * 100).toFixed(0) + '%' : '')),
@@ -917,20 +934,7 @@ window.__ModuleLoader__.load({
             ...xLabels,
             ...hotspots,
           )),
-        h('div', { className: 'ink-legend' },
-          h('span', { className: 'ink-legend-item' },
-            h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
-            'TPM 左轴＝(未命中输入 + 缓存读取 + 缓存写入)/20 + 输出'),
-          h('span', { className: 'ink-legend-item' },
-            h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
-            'RPM 右轴＝滑动 60 秒内的请求数'),
-          h('span', { className: 'ink-legend-item' },
-            h('span', { className: 'ink-legend-dash' }),
-            '限额：TPM ' + fmt(tpmLimit) + ' / RPM ' + fmt(rpmLimit)),
-          bucketMinutes > 1
-            ? h('span', { className: 'ink-legend-item' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
-            : null,
-        ),
+        h('div', { className: 'ink-legend ink-legend-center' }, ...legendItems),
       )
     }
 
@@ -1932,24 +1936,18 @@ window.__ModuleLoader__.load({
                   ),
           ),
 
-          h('div', { className: 'ink-dash-section' },
-            h('div', { className: 'ink-dash-h' }, '限速窗口'),
-            hasWindow
-              ? h('div', null,
+          // 账号没有 5 小时 / 7 天窗口时整段不渲染（之前会留一行说明，白占版面）
+          hasWindow
+            ? h('div', { className: 'ink-dash-section' },
+              h('div', { className: 'ink-dash-h' }, '限速窗口'),
+              h('div', null,
                 h(WindowRow, { label: '5 小时窗口', window: state?.windows?.['5h'] ?? null, now: Date.now() }),
-                h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() }))
-              : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
-          ),
+                h(WindowRow, { label: '7 天窗口', window: state?.windows?.['7d'] ?? null, now: Date.now() })))
+            : null,
 
           h('div', { className: 'ink-dash-section ink-dash-rates' },
             h('div', { className: 'ink-toolbar' },
-              h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
-                h('span', { className: 'ink-dash-hint' },
-                  'TPM 按官方公式加权（输入类 ÷20、输出 ×1），按处理时间摊到各分钟；'
-                  + 'RPM 用滑动 60 秒窗口（平台按该窗口执行）；'
-                  + (rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
-                    ? '每分钟一柱，虚线为限额'
-                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为限额'))),
+              h('div', { className: 'ink-dash-h' }, 'TPM / RPM'),
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
                 ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
