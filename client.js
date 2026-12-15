@@ -363,7 +363,18 @@ window.__ModuleLoader__.load({
 .ink-set-table td{padding:10px 8px 10px 0;border-bottom:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);vertical-align:top}
 .ink-set-table tr:last-child td{border-bottom:none}
 .ink-side{box-sizing:border-box;width:100%;padding:8px 10px;border-top:.5px solid var(--dsw-alias-border-l1)}
-.ink-side-head{display:flex;align-items:center;gap:6px;width:100%;padding:0 0 5px;border:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
+.ink-side-head{display:flex;align-items:center;gap:6px;width:100%;padding:0 0 5px}
+.ink-side-headmain{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;cursor:pointer;text-align:left}
+.ink-side-headmain:hover .ink-side-title{color:var(--dsw-alias-brand-primary)}
+.ink-side-tools{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.ink-side-tool{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.ink-side-tool:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ink-side-tool:disabled{opacity:.45;cursor:default}
+.ink-side-tool-busy svg{animation:ink-spin .9s linear infinite}
+.ink-side-body{display:block;width:100%;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.ink-side-body:hover .ink-side-value .ink-side-num,.ink-side-body:hover .ink-side-value .ink-side-unit{color:var(--dsw-alias-brand-primary)}
+.ink-side-chart-btn{display:block;width:100%;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.ink-side-chart-btn:hover .ink-side-legend{color:var(--dsw-alias-label-primary)}
 .ink-side-title{font-weight:640}
 .ink-side-status{font-size:10.5px;color:var(--dsw-alias-label-secondary)}
 .ink-side-value{display:flex;align-items:baseline;gap:2px;font-variant-numeric:tabular-nums}
@@ -972,6 +983,57 @@ window.__ModuleLoader__.load({
     const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
 
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
+    /** 齿轮图标，用于打开设置。 */
+    function gearIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none',
+        'aria-hidden': true, focusable: 'false',
+      },
+        h('path', {
+          d: 'M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z',
+          stroke: 'currentColor', 'stroke-width': 1.4,
+        }),
+        h('path', {
+          d: 'M13.1 9.6a1.1 1.1 0 0 0 .22 1.21l.04.04a1.33 1.33 0 1 1-1.88 1.88l-.04-.04a1.1 1.1 0 0 0-1.21-.22 1.1 1.1 0 0 0-.67 1.01v.11a1.33 1.33 0 1 1-2.66 0v-.06a1.1 1.1 0 0 0-.72-1.01 1.1 1.1 0 0 0-1.21.22l-.04.04a1.33 1.33 0 1 1-1.88-1.88l.04-.04a1.1 1.1 0 0 0 .22-1.21 1.1 1.1 0 0 0-1.01-.67h-.11a1.33 1.33 0 1 1 0-2.66h.06a1.1 1.1 0 0 0 1.01-.72 1.1 1.1 0 0 0-.22-1.21l-.04-.04a1.33 1.33 0 1 1 1.88-1.88l.04.04a1.1 1.1 0 0 0 1.21.22h.05a1.1 1.1 0 0 0 .67-1.01v-.11a1.33 1.33 0 1 1 2.66 0v.06a1.1 1.1 0 0 0 .67 1.01 1.1 1.1 0 0 0 1.21-.22l.04-.04a1.33 1.33 0 1 1 1.88 1.88l-.04.04a1.1 1.1 0 0 0-.22 1.21v.05a1.1 1.1 0 0 0 1.01.67h.11a1.33 1.33 0 1 1 0 2.66h-.06a1.1 1.1 0 0 0-1.01.67Z',
+          stroke: 'currentColor', 'stroke-width': 1.2, 'stroke-linejoin': 'round',
+        }),
+      )
+    }
+
+    /**
+     * 打开 shell 的设置弹窗并切到本插件分区。
+     *
+     * shell 只把 openSettings 给了 `sidebar.settings` 的占用者，`sidebar.footer.action`
+     * 的 owner props 只有 `wide`，所以这里点它自己的设置触发器；找不到就退回合成
+     * 设置快捷键（web 预设 Ctrl+Alt+,）。
+     */
+    function openSettingsDialog() {
+      const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim()
+      const isSettings = (el) => /^(设置|設定|Settings|Configuración|Paramètres|Einstellungen)$/i.test(labelOf(el))
+      const trigger = [...document.querySelectorAll('button[aria-haspopup="dialog"], button[aria-haspopup="menu"]')]
+        .find(isSettings)
+      if (trigger !== undefined) {
+        trigger.click()
+      } else {
+        document.dispatchEvent(new KeyboardEvent('keydown', {
+          key: ',', code: 'Comma', ctrlKey: true, altKey: true, bubbles: true,
+        }))
+      }
+      // 弹窗是异步渲染的：轮询等待分区列表出现，再切到本插件分区
+      let tries = 0
+      const pickSection = () => {
+        const tab = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')]
+          .find((el) => (el.textContent || '').trim() === '端砚墨点')
+        if (tab !== undefined) {
+          tab.click()
+          return
+        }
+        tries += 1
+        if (tries < 20) window.setTimeout(pickSection, 80)
+      }
+      window.setTimeout(pickSection, 120)
+    }
+
     /** 旋转箭头图标，用于"立即同步"；busy 时整体旋转。 */
     function syncIcon(busy) {
       return h('svg', {
@@ -1222,42 +1284,84 @@ window.__ModuleLoader__.load({
         )
       }
 
+      const clockOf = (at) => {
+        const date = new Date(at)
+        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+      }
+      const [syncing, setSyncing] = React.useState(false)
+      const runSync = async () => {
+        if (syncing) return
+        setSyncing(true)
+        try {
+          await view.refresh(true)
+        } finally {
+          setSyncing(false)
+        }
+      }
+
       return h('div', { className: 'ink-side' },
         h('style', null, CSS),
-        h('button', {
-          className: 'ink-side-head', type: 'button', onClick: onOpen,
-          title: '打开端砚墨点看板',
-        },
-          h('span', { className: 'ink-dot ink-dot-' + health.tone }),
-          h('span', { className: 'ink-side-title' }, '端砚墨点'),
-          h('span', { className: 'ink-grow' }),
-          h('span', { className: 'ink-side-status' }, health.label),
+        h('div', { className: 'ink-side-head' },
+          h('button', {
+            className: 'ink-side-headmain', type: 'button', onClick: () => onOpen(),
+            title: '打开端砚墨点看板',
+          },
+            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
+            h('span', { className: 'ink-side-title' }, '端砚墨点'),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-side-status' },
+              state?.lastSync ? '同步于 ' + clockOf(state.lastSync.at) : health.label),
+          ),
+          h('div', { className: 'ink-side-tools' },
+            h('button', {
+              className: 'ink-side-tool' + (syncing ? ' ink-side-tool-busy' : ''), type: 'button',
+              title: syncing ? '同步中…' : '立即同步',
+              'aria-label': syncing ? '同步中' : '立即同步',
+              disabled: syncing || credential.configured !== true,
+              onClick: runSync,
+            }, syncIcon(syncing)),
+            h('button', {
+              className: 'ink-side-tool', type: 'button',
+              title: '设置', 'aria-label': '端砚墨点设置',
+              onClick: openSettingsDialog,
+            }, gearIcon()),
+          ),
         ),
 
         credential.configured !== true
           ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
           : h(React.Fragment, null,
-            h('div', { className: 'ink-side-value' },
-              h('span', { className: 'ink-side-num' }, fmt(remaining)),
-              h('span', { className: 'ink-side-unit' }, total === null ? '剩余墨点' : ' / ' + fmt(total)),
+            h('button', {
+              className: 'ink-side-body', type: 'button', onClick: () => onOpen(),
+              title: '打开端砚墨点看板',
+            },
+              h('div', { className: 'ink-side-value' },
+                h('span', { className: 'ink-side-num' }, fmt(remaining)),
+                h('span', { className: 'ink-side-unit' }, total === null ? '剩余墨点' : ' / ' + fmt(total)),
+              ),
+              h('div', { className: 'ink-bar', style: { margin: '6px 0 8px' } },
+                h('div', {
+                  className: 'ink-bar-fill' + (toneOf(usedRatio) === '' ? '' : ' ink-bar-fill' + toneOf(usedRatio)),
+                  style: { width: (remainingRatio ?? 0) + '%' },
+                })),
             ),
-            h('div', { className: 'ink-bar', style: { margin: '6px 0 8px' } },
-              h('div', {
-                className: 'ink-bar-fill' + (toneOf(usedRatio) === '' ? '' : ' ink-bar-fill' + toneOf(usedRatio)),
-                style: { width: (remainingRatio ?? 0) + '%' },
-              })),
-            h('div', { className: 'ink-side-chart-wrap' },
-              h(MiniRates, { data: rates.data }),
-              h('div', { className: 'ink-side-legend' },
-                h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
-                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
-                  'TPM ' + (tpmPeak === null ? '—' : tpmPeak.toFixed(0) + '%')),
-                h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
-                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
-                  'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
-                h('span', { className: 'ink-grow' }),
-                h('span', null, '近 1 小时'),
-              )),
+            h('button', {
+              className: 'ink-side-chart-btn', type: 'button', onClick: () => onOpen('rates'),
+              title: '打开端砚墨点看板，定位到 TPM / RPM',
+            },
+              h('div', { className: 'ink-side-chart-wrap' },
+                h(MiniRates, { data: rates.data }),
+                h('div', { className: 'ink-side-legend' },
+                  h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
+                    h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
+                    'TPM ' + (tpmPeak === null ? '—' : tpmPeak.toFixed(0) + '%')),
+                  h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
+                    h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
+                    'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
+                  h('span', { className: 'ink-grow' }),
+                  h('span', null, '近 1 小时'),
+                )),
+            ),
           ),
       )
     }
@@ -1837,7 +1941,7 @@ window.__ModuleLoader__.load({
               : h('div', { className: 'ink-dash-meta' }, '该账号没有 5 小时 / 7 天限速窗口'),
           ),
 
-          h('div', { className: 'ink-dash-section' },
+          h('div', { className: 'ink-dash-section ink-dash-rates' },
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
                 h('span', { className: 'ink-dash-hint' },
@@ -1956,9 +2060,27 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'layout'],
       apply(ctx) {
         /** Open the dashboard as the shell's main panel. */
-        const openDashboard = () => {
+        const openDashboard = (section) => {
           const layout = ctx.get('layout')
           if (layout !== undefined) layout.selectPanel(PANEL_ID)
+          if (section === 'rates') {
+            // 面板要等 /state 返回才渲染出内容，先轮询到目标区块真正有高度；
+            // 滚到位后 1 秒内再确认几次，因为数据陆续加载时的重渲染会把滚动位置复位。
+            let tries = 0
+            let asserts = 0
+            const tick = () => {
+              const el = document.querySelector('.ink-dash-rates')
+              if (el !== null && el.getBoundingClientRect().height > 0) {
+                el.scrollIntoView({ block: 'start', behavior: asserts === 0 ? 'smooth' : 'auto' })
+                asserts += 1
+                if (asserts < 5) window.setTimeout(tick, 250)
+                return
+              }
+              tries += 1
+              if (tries < 200) window.setTimeout(tick, 50)
+            }
+            window.setTimeout(tick, 0)
+          }
         }
 
         // Sidebar foot: account-level credits and rate-limit headroom, visible
