@@ -312,11 +312,13 @@ window.__ModuleLoader__.load({
 .ink-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-row-last{border-bottom:none}
 .ink-row-text{display:flex;flex-direction:column;gap:4px;flex:1;min-width:0;padding-right:48px}
-.ink-drawer-mask{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.28);animation:ink-fade .15s ease}
+/* 不用遮罩：抽屉打开时主界面保持可交互，点另一行即切换内容。
+   改为把内容区让出右侧宽度，既不遮挡表格也不会误触。 */
+.ink-dash-with-drawer{padding-right:448px;transition:padding-right .18s ease}
+@media (max-width:900px){.ink-dash-with-drawer{padding-right:32px}}
 .ink-drawer{position:fixed;top:0;right:0;bottom:0;z-index:71;box-sizing:border-box;width:min(420px,92vw);display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);border-left:.5px solid var(--dsw-alias-border-l2);box-shadow:-8px 0 24px rgba(0,0,0,.12);animation:ink-slide .18s ease;color:var(--dsw-alias-label-primary)}
-@keyframes ink-fade{from{opacity:0}to{opacity:1}}
 @keyframes ink-slide{from{transform:translateX(16px);opacity:.6}to{transform:translateX(0);opacity:1}}
-@media (prefers-reduced-motion:reduce){.ink-drawer,.ink-drawer-mask{animation:none}}
+@media (prefers-reduced-motion:reduce){.ink-drawer{animation:none}.ink-dash-with-drawer{transition:none}}
 .ink-drawer-head{display:flex;align-items:center;gap:8px;padding:16px 18px 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-drawer-title{font-size:14px;font-weight:600;line-height:22px}
 .ink-drawer-body{flex:1;overflow-y:auto;padding:4px 18px 24px}
@@ -335,6 +337,8 @@ window.__ModuleLoader__.load({
 .ink-drawer-tag-bad{color:var(--dsw-alias-state-error-primary)}
 .ink-clickable{cursor:pointer}
 .ink-clickable:hover td{background:var(--dsw-alias-bg-layer-2)}
+.ink-clickable-active td{background:var(--dsw-alias-bg-layer-2);box-shadow:inset 2px 0 0 var(--dsw-alias-label-primary)}
+.ink-drawer-busy{font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ink-row-title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
 .ink-row-desc{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
 .ink-row-control{display:flex;align-items:center;gap:8px;flex:none;max-width:52%}
@@ -1362,10 +1366,11 @@ window.__ModuleLoader__.load({
 
       return createPortal(h(React.Fragment, null,
         h('style', null, CSS),
-        h('div', { className: 'ink-drawer-mask', onClick: onClose }),
+
         h('aside', { className: 'ink-drawer', role: 'dialog', 'aria-label': '调用详情' },
           h('div', { className: 'ink-drawer-head' },
             h('span', { className: 'ink-drawer-title' }, '调用详情'),
+            loading ? h('span', { className: 'ink-drawer-busy' }, '读取中…') : null,
             h('span', { className: 'ink-grow' }),
             h('button', { className: 'ink-drawer-copy', type: 'button', onClick: onClose, 'aria-label': '关闭' }, '✕'),
           ),
@@ -1500,7 +1505,9 @@ window.__ModuleLoader__.load({
 
       const logRows = (logs.data?.rows ?? []).map((row, index) => h('tr', {
         key: row.id ?? index,
-        className: row.id === null || row.id === undefined ? undefined : 'ink-clickable',
+        className: row.id === null || row.id === undefined
+          ? undefined
+          : 'ink-clickable' + (row.id === detailId ? ' ink-clickable-active' : ''),
         title: row.id ?? undefined,
         onClick: row.id === null || row.id === undefined
           ? undefined
@@ -1522,7 +1529,7 @@ window.__ModuleLoader__.load({
           row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
       ))
 
-      return h('div', { className: 'ink-dash' },
+      return h('div', { className: 'ink-dash' + (detailId === null ? '' : ' ink-dash-with-drawer') },
         h('style', null, CSS),
         h('div', { className: 'ink-dash-inner' },
           h('div', { className: 'ink-dash-head' },
