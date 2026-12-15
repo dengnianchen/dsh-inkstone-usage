@@ -304,6 +304,7 @@ window.__ModuleLoader__.load({
 .ink-table td{padding:7px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1);vertical-align:middle}
 .ink-table tr:last-child td{border-bottom:none}
 .ink-num{font-variant-numeric:tabular-nums;text-align:right}
+.ink-time{font-variant-numeric:tabular-nums;text-align:left}
 .ink-rank{display:flex;flex-direction:column;gap:8px}
 .ink-rank-row{display:flex;align-items:center;gap:10px;font-size:12px}
 .ink-settings{display:flex;flex-direction:column;width:100%;color:var(--dsw-alias-label-primary);font:inherit}
@@ -1782,7 +1783,7 @@ window.__ModuleLoader__.load({
           ? undefined
           : () => setDetailId(row.id),
       },
-        h('td', { className: 'ink-num' },
+        h('td', { className: 'ink-time' },
           row.createdAt
             ? new Date(row.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
             : '—'),
