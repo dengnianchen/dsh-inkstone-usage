@@ -797,26 +797,45 @@ window.__ModuleLoader__.load({
         fill: SERIES_COLORS[1], 'vector-effect': 'non-scaling-stroke',
       }))
 
-      // 两条限额线：左轴 token 用实虚线并标在左侧文字区，右轴请求数标在右侧
+      // 限额虚线：两条轴的顶端都按「上限 ×1.25」留白，通常两条限额落在同一高度，
+      // 画两条会完全重叠、只剩一个视觉噪声。因此默认只画 TPM 那条；只有当两条
+      // 的高度真的分开（某一侧峰值超过了自己的限额）时，才补画 RPM 那条。
+      const limitY = (limit, scale, yOf) => (limit === null || limit <= 0 ? null : yOf(limit))
+      const tpmLimitY = limitY(tpmLimit, tpmTop, yTpm)
+      const rpmLimitY = limitY(rpmLimit, rpmTop, yRpm)
+      const sameLine = tpmLimitY !== null && rpmLimitY !== null
+        && Math.abs(tpmLimitY - rpmLimitY) < 4
+
       const guides = []
-      if (tpmLimit !== null && tpmLimit > 0) {
+      if (tpmLimitY !== null) {
         guides.push(h('line', {
           key: 'tpm-limit', x1: PAD.left, x2: W - PAD.right,
-          y1: yTpm(tpmLimit), y2: yTpm(tpmLimit),
-          stroke: SERIES_COLORS[0], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.75,
+          y1: tpmLimitY, y2: tpmLimitY,
+          stroke: SERIES_COLORS[0], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.8,
         }))
+        guides.push(h('text', {
+          key: 'tpm-limit-label', x: PAD.left - 8, y: tpmLimitY - 4,
+          'text-anchor': 'end', 'font-size': 9, fill: SERIES_COLORS[0], opacity: 0.9,
+        }, '限额'))
       }
-      if (rpmLimit !== null && rpmLimit > 0) {
-        // 两条轴都按「限额 ×1.08」留白，全宽画会落到同一高度、两条虚线完全重合。
-        // RPM 的限额只画右端一小段，既保留信息又不与 TPM 的线重叠。
+      if (rpmLimitY !== null && !sameLine) {
         guides.push(h('line', {
-          key: 'rpm-limit', x1: W - PAD.right - 30, x2: W - PAD.right,
-          y1: yRpm(rpmLimit), y2: yRpm(rpmLimit),
-          stroke: SERIES_COLORS[1], 'stroke-width': 1.4, 'stroke-dasharray': '4 3', opacity: 0.9,
+          key: 'rpm-limit', x1: PAD.left, x2: W - PAD.right,
+          y1: rpmLimitY, y2: rpmLimitY,
+          stroke: SERIES_COLORS[1], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.8,
         }))
+        guides.push(h('text', {
+          key: 'rpm-limit-label', x: W - PAD.right + 6, y: rpmLimitY - 4,
+          'font-size': 9, fill: SERIES_COLORS[1], opacity: 0.9,
+        }, '限额'))
+      }
+      if (sameLine) {
+        guides.push(h('text', {
+          key: 'rpm-limit-same', x: W - PAD.right + 6, y: tpmLimitY - 4,
+          'font-size': 9, fill: 'currentColor', opacity: 0.7,
+        }, '限额'))
       }
 
-      // 5 等分刻度：左右两侧都标数值，网格线共用，形态与平台控制台一致
       const grid = []
       for (let k = 0; k <= 5; k += 1) {
         const y = yTpm((tpmTop * k) / 5)
