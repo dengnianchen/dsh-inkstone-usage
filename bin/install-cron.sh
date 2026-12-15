@@ -1,10 +1,8 @@
 #!/bin/sh
 # Install (or refresh) the crontab entry that drives dsh-inkstone-usage.
 #
-#   bin/install-cron.sh            # every 5 minutes, current DSH_HOME
-#   bin/install-cron.sh 1          # every minute; sync.mjs then runs the cheap
-#                                  # incremental most minutes and a full sync on
-#                                  # the summary cadence (default 5 min)
+#   bin/install-cron.sh            # every minute (recommended), current DSH_HOME
+#   bin/install-cron.sh 5          # every 5 minutes; every run is then a full sync
 #   bin/install-cron.sh 2          # every 2 minutes
 #   bin/install-cron.sh --remove   # drop the entry
 #   bin/install-cron.sh --print    # show the line without touching crontab
@@ -19,7 +17,11 @@
 
 set -eu
 
-INTERVAL_MINUTES=5
+# One minute is the default on purpose: sync.mjs picks incremental unless the last
+# full sync is older than the summary cadence, so only this cadence reproduces the
+# intended "cheap every minute, full every five" rhythm. At 5 minutes every run is
+# a full sync — correct, just more requests and a coarser balance refresh.
+INTERVAL_MINUTES=1
 ACTION=install
 
 for arg in "$@"; do
