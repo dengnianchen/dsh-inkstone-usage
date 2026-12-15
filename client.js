@@ -729,21 +729,37 @@ window.__ModuleLoader__.load({
      * minute reports both numbers plus their own percentages.
      * @param {{buckets: Array<object>, tpmLimit: number|null, rpmLimit: number|null, bucketMinutes: number}} props - series and limits.
      */
-    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes }) {
+    /** 取一个"好看"的刻度步长（1/2/2.5/5 × 10^n），让轴上是 2M、1.6M 这类整数。 */
+    function niceStep(raw) {
+      if (!Number.isFinite(raw) || raw <= 0) return 1
+      const magnitude = 10 ** Math.floor(Math.log10(raw))
+      const unit = raw / magnitude
+      const pick = unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 2.5 ? 2.5 : unit <= 5 ? 5 : 10
+      return pick * magnitude
+    }
+
+    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes, metric = 'total' }) {
       if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
 
       const W = 720
       const H = 220
-      const PAD = { left: 54, right: 52, top: 12, bottom: 24 }
+      // top 留 26：轴名画在绘图区上方，最顶端刻度要与之错开
+      const PAD = { left: 54, right: 52, top: 26, bottom: 24 }
       const innerW = W - PAD.left - PAD.right
       const innerH = H - PAD.top - PAD.bottom
 
-      const tpm = buckets.map((bucket) => bucket.fresh ?? bucket.tokens ?? 0)
+      // 平台口径含缓存命中；缓存剔除后的值也保留，供对照。
+      const tpm = buckets.map((bucket) => (metric === 'fresh' ? (bucket.fresh ?? bucket.tokens ?? 0) : (bucket.tokens ?? 0)))
       const rpm = buckets.map((bucket) => bucket.requests ?? 0)
       const peakTpm = Math.max(0, ...tpm)
       const peakRpm = Math.max(0, ...rpm)
-      const tpmTop = Math.max(peakTpm, tpmLimit ?? 0, 1) * 1.08
-      const rpmTop = Math.max(peakRpm, rpmLimit ?? 0, 1) * 1.08
+
+      // 两轴都用 5 等分刻度：轴上得到 2M / 1.6M / 1.2M… 与 50 / 40 / 30… 这样的整数，
+      // 且两条轴的网格线能对齐。
+      const tpmStep = niceStep(Math.max(peakTpm, tpmLimit ?? 0, 1) * 1.05 / 5)
+      const rpmStep = niceStep(Math.max(peakRpm, rpmLimit ?? 0, 1) * 1.05 / 5)
+      const tpmTop = tpmStep * 5
+      const rpmTop = rpmStep * 5
 
       const x = (index) => PAD.left + (buckets.length === 1
         ? innerW / 2
@@ -800,19 +816,28 @@ window.__ModuleLoader__.load({
         }))
       }
 
-      const axisLabels = [
-        h('text', { key: 'tmax', x: PAD.left - 8, y: PAD.top + 4, 'text-anchor': 'end', 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, fmt(tpmTop)),
-        h('text', { key: 't0', x: PAD.left - 8, y: yTpm(0) + 3.5, 'text-anchor': 'end', 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, '0'),
-        h('text', { key: 'rmax', x: W - PAD.right + 6, y: PAD.top + 4, 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, fmt(rpmTop)),
-        h('text', { key: 'r0', x: W - PAD.right + 6, y: yRpm(0) + 3.5, 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, '0'),
-        h('text', {
-          key: 'tpm-label', x: PAD.left - 8, y: yTpm(tpmLimit ?? 0) - 4,
-          'text-anchor': 'end', 'font-size': 9, fill: SERIES_COLORS[0], opacity: 0.9,
-        }, tpmLimit === null ? '' : '限额'),
-        h('text', {
-          key: 'rpm-label', x: W - PAD.right + 6, y: yRpm(rpmLimit ?? 0) - 4,
-          'font-size': 9, fill: SERIES_COLORS[1], opacity: 0.9,
-        }, rpmLimit === null ? '' : '限额'),
+      // 5 等分刻度：左右两侧都标数值，网格线共用，形态与平台控制台一致
+      const grid = []
+      for (let k = 0; k <= 5; k += 1) {
+        const y = yTpm((tpmTop * k) / 5)
+        grid.push(h('line', {
+          key: 'g' + k, x1: PAD.left, x2: W - PAD.right, y1: y, y2: y,
+          stroke: 'currentColor', 'stroke-width': 1, opacity: k === 0 ? 0.32 : 0.12,
+        }))
+        grid.push(h('text', {
+          key: 'gl' + k, x: PAD.left - 8, y: y + 3.5, 'text-anchor': 'end',
+          'font-size': 10, fill: 'currentColor', opacity: 0.6,
+        }, fmt((tpmTop * k) / 5)))
+        grid.push(h('text', {
+          key: 'gr' + k, x: W - PAD.right + 6, y: y + 3.5,
+          'font-size': 10, fill: 'currentColor', opacity: 0.6,
+        }, fmt((rpmTop * k) / 5)))
+      }
+
+      // 轴名与限额线：两条线各自按自己的轴定位，天然不会重合
+      const axisNames = [
+        h('text', { key: 'n-tpm', x: PAD.left - 8, y: 11, 'text-anchor': 'end', 'font-size': 10, fill: 'currentColor', opacity: 0.75 }, 'TPM'),
+        h('text', { key: 'n-rpm', x: W - PAD.right + 6, y: 11, 'font-size': 10, fill: 'currentColor', opacity: 0.75 }, 'RPM'),
       ]
 
       const labelEvery = Math.max(1, Math.ceil(buckets.length / 8))
@@ -834,12 +859,14 @@ window.__ModuleLoader__.load({
         }, h('title', null,
           timeOf(bucket.at)
           + ' · TPM ' + fmt(tpm[index]) + pct(tpm[index], tpmLimit)
-          + ' · RPM ' + fmt(rpm[index]) + pct(rpm[index], rpmLimit)))
+          + ' · RPM ' + fmt(rpm[index]) + pct(rpm[index], rpmLimit)
+          + (bucket.fresh === undefined ? '' : ' · 其中非缓存 ' + fmt(bucket.fresh))))
       })
 
       return h('div', null,
         h('div', { className: 'ink-rate-head' },
-          h('span', { className: 'ink-rate-title' }, 'TPM（柱·非缓存 Token） / RPM（线·请求数）'),
+          h('span', { className: 'ink-rate-title' },
+            (metric === 'fresh' ? 'TPM（柱·非缓存 Token）' : 'TPM（柱·全部 Token，含缓存）') + ' / RPM（线·请求数）'),
           h('span', { className: 'ink-rate-peak' },
             '峰值 TPM ' + fmt(peakTpm) + (tpmLimit ? ' · ' + ((peakTpm / tpmLimit) * 100).toFixed(0) + '%' : '')
             + ' ／ 峰值 RPM ' + fmt(peakRpm) + (rpmLimit ? ' · ' + ((peakRpm / rpmLimit) * 100).toFixed(0) + '%' : '')),
@@ -854,6 +881,7 @@ window.__ModuleLoader__.load({
               x1: PAD.left, x2: W - PAD.right, y1: yTpm(0), y2: yTpm(0),
               stroke: 'currentColor', 'stroke-width': 1, opacity: 0.3,
             }),
+            ...grid,
             ...guides,
             ...bars,
             h('path', {
@@ -861,7 +889,7 @@ window.__ModuleLoader__.load({
               'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
             }),
             ...dots,
-            ...axisLabels,
+            ...axisNames,
             ...xLabels,
             ...hotspots,
           )),
@@ -1085,7 +1113,7 @@ window.__ModuleLoader__.load({
       const innerW = width - PAD * 2
       const innerH = height - PAD * 2
       const pct = (value, limit) => (limit !== null && limit > 0 ? (value / limit) * 100 : 0)
-      const tpm = buckets.map((bucket) => pct(bucket.fresh, data.tpmLimit))
+      const tpm = buckets.map((bucket) => pct(bucket.tokens, data.tpmLimit))
       const rpm = buckets.map((bucket) => pct(bucket.requests, data.rpmLimit))
       const peak = Math.max(100, ...tpm, ...rpm)
       const x = (index) => PAD + (index / (buckets.length - 1)) * innerW
@@ -1139,8 +1167,7 @@ window.__ModuleLoader__.load({
       const tpmPct = (data) => {
         const buckets = data?.buckets ?? []
         if (buckets.length === 0 || data?.tpmLimit === null) return null
-        // 与看板同口径：只算新处理的 token，缓存命中不计入限额
-        return Math.max(...buckets.map((bucket) => ((bucket.fresh ?? bucket.tokens) / data.tpmLimit) * 100))
+        return Math.max(...buckets.map((bucket) => ((bucket.tokens ?? bucket.fresh) / data.tpmLimit) * 100))
       }
       const rpmPct = (data) => {
         const buckets = data?.buckets ?? []
@@ -1564,6 +1591,7 @@ window.__ModuleLoader__.load({
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
       const [rateMinutes, setRateMinutes] = React.useState(60)
+      const [rateMetric, setRateMetric] = React.useState('total')
       const [detailId, setDetailId] = React.useState(null)
       const rates = useRates(rateMinutes, snapshot?.state?.lastSync?.at ?? reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
@@ -1780,12 +1808,19 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
                 h('span', { className: 'ink-dash-hint' },
-                  'TPM 只统计新处理的 token（未命中缓存的输入 + 缓存写入 + 输出），'
-                  + '与平台限额同口径；'
+                  (rateMetric === 'fresh'
+                    ? '口径：不含缓存命中（仅未缓存输入 + 缓存写入 + 输出）；'
+                    : '口径：含缓存命中的全部 token（平台口径）；')
+                  + '按处理时间摊到各分钟——输入落在开始时刻，输出按时长分摊；'
                   + (rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
                     ? '每分钟一柱，虚线为限额'
                     : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为限额'))),
               h('span', { className: 'ink-grow' }),
+              h('div', { className: 'ink-seg' },
+                ...[['total', '含缓存'], ['fresh', '非缓存']].map(([value, label]) => h('button', {
+                  key: value, type: 'button', 'data-on': rateMetric === value,
+                  onClick: () => setRateMetric(value),
+                }, label))),
               h('div', { className: 'ink-seg' },
                 ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
                   key: value, type: 'button', 'data-on': rateMinutes === value,
@@ -1802,6 +1837,7 @@ window.__ModuleLoader__.load({
                       tpmLimit: rates.data.tpmLimit,
                       rpmLimit: rates.data.rpmLimit,
                       bucketMinutes: rates.data.bucketMinutes ?? 1,
+                      metric: rateMetric,
                     }),
                     (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
                       ? h('div', { className: 'ink-dash-meta' },
