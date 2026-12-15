@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.23
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.24
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -84,8 +84,8 @@ token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools �
 装了插件后跑一次即可（幂等，可重复执行）：
 
 ```sh
-sh <插件目录>/bin/install-cron.sh        # 每 5 分钟（每次都是全量同步）
-sh <插件目录>/bin/install-cron.sh 1      # 每 1 分钟：多数是增量，每 5 分钟一次全量
+sh <插件目录>/bin/install-cron.sh        # 默认每 1 分钟：多数是增量，每 5 分钟一次全量
+sh <插件目录>/bin/install-cron.sh 5      # 每 5 分钟：每次都是全量
 sh <插件目录>/bin/install-cron.sh --print   # 只看会写入什么
 sh <插件目录>/bin/install-cron.sh --remove  # 移除
 ```
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.24` — `install-cron.sh` 默认间隔从 5 分钟改为 1 分钟：5 分钟档下每次运行都满足全量条件，永远看不到增量，也不能复现「便宜的一分钟 + 五分钟全量」的设计。
 - `0.1.0-alpha.23` — 修 TPM 口径：原来把缓存命中的输入 token 也算进去，导致峰值显示 130–260%（超出限额），而平台侧从未限流。改为「未缓存输入 + 缓存写入 + 输出」，同一分钟从 130% 降到 38.5%，与平台行为一致；柱状图 tooltip 同时给出含缓存的合计值。
 - `0.1.0-alpha.22` — 设置页新增「实测频率」：从同步记录取相邻间隔中位数，反推 cron 实际隔多久跑一次，并显示全量间隔。cron 条目在用户自己的表里、插件看不见，这一行解决"改没改成功、多久一次"无从判断的问题。
 - `0.1.0-alpha.21` — 修选中行出现一排白色竖线：`box-shadow: inset 2px 0 0` 写在 `td` 上会让每个单元格都长出一条左线，改为只作用于首格。
