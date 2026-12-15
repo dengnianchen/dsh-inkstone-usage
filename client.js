@@ -726,7 +726,7 @@ window.__ModuleLoader__.load({
      * into "how close am I to the ceiling".
      * @param {{title: string, buckets: Array<{at: number, tokens: number, requests: number}>, limit: number|null, pick: (bucket: object) => number, unit: string}} props - chart inputs.
      */
-    function RateChart({ title, buckets, limit, pick, unit, perMinute = 1 }) {
+    function RateChart({ title, buckets, limit, pick, unit, perMinute = 1, secondary, secondaryLabel }) {
       if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
       const W = 720
       const H = 108
@@ -757,7 +757,10 @@ window.__ModuleLoader__.load({
           key: bucket.at, x: x(index) - barW / 2, y: y(value),
           width: barW, height: Math.max(0.8, y(0) - y(value)),
           fill: color, 'fill-opacity': 0.85, rx: 1,
-        }, h('title', null, `${hhmm} · ${fmt(value)} ${unit}${limit === null ? '' : ' · ' + ((value / limit) * 100).toFixed(0) + '%'}`))
+        }, h('title', null,
+          `${hhmm} · ${fmt(value)} ${unit}`
+          + (limit === null ? '' : ' · 限额 ' + ((value / limit) * 100).toFixed(0) + '%')
+          + (secondary === undefined ? '' : ` · ${secondaryLabel ?? '合计'} ${fmt(secondary(bucket))}`)))
       })
 
       // Three horizontal guides: the limit itself, and its 70% / 90% thresholds.
@@ -1018,7 +1021,7 @@ window.__ModuleLoader__.load({
       const innerW = width - PAD * 2
       const innerH = height - PAD * 2
       const pct = (value, limit) => (limit !== null && limit > 0 ? (value / limit) * 100 : 0)
-      const tpm = buckets.map((bucket) => pct(bucket.tokens, data.tpmLimit))
+      const tpm = buckets.map((bucket) => pct(bucket.fresh, data.tpmLimit))
       const rpm = buckets.map((bucket) => pct(bucket.requests, data.rpmLimit))
       const peak = Math.max(100, ...tpm, ...rpm)
       const x = (index) => PAD + (index / (buckets.length - 1)) * innerW
@@ -1072,7 +1075,8 @@ window.__ModuleLoader__.load({
       const tpmPct = (data) => {
         const buckets = data?.buckets ?? []
         if (buckets.length === 0 || data?.tpmLimit === null) return null
-        return Math.max(...buckets.map((bucket) => (bucket.tokens / data.tpmLimit) * 100))
+        // 与看板同口径：只算新处理的 token，缓存命中不计入限额
+        return Math.max(...buckets.map((bucket) => ((bucket.fresh ?? bucket.tokens) / data.tpmLimit) * 100))
       }
       const rpmPct = (data) => {
         const buckets = data?.buckets ?? []
@@ -1712,9 +1716,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
                 h('span', { className: 'ink-dash-hint' },
-                  rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
-                    ? '每分钟一柱，虚线为平台限额'
-                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为平台限额')),
+                  'TPM 只统计新处理的 token（未命中缓存的输入 + 缓存写入 + 输出），'
+                  + '与平台限额同口径；'
+                  + (rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
+                    ? '每分钟一柱，虚线为限额'
+                    : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为限额'))),
               h('span', { className: 'ink-grow' }),
               h('div', { className: 'ink-seg' },
                 ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
@@ -1728,11 +1734,13 @@ window.__ModuleLoader__.load({
                 ? h('div', { className: 'ink-empty-hint ink-err' }, rates.error)
                 : h('div', { className: 'ink-rate-stack' },
                     h(RateChart, {
-                      title: 'TPM（每分钟 Token）',
+                      title: 'TPM（每分钟非缓存 Token）',
                       buckets: rates.data.buckets,
                       limit: rates.data.tpmLimit,
-                      pick: (bucket) => bucket.tokens,
+                      pick: (bucket) => bucket.fresh,
                       unit: 'token',
+                      secondary: (bucket) => bucket.tokens,
+                      secondaryLabel: '含缓存',
                       perMinute: rates.data.bucketMinutes ?? 1,
                     }),
                     h(RateChart, {
