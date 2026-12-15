@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.20
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.21
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.21` — 修选中行出现一排白色竖线：`box-shadow: inset 2px 0 0` 写在 `td` 上会让每个单元格都长出一条左线，改为只作用于首格。
 - `0.1.0-alpha.20` — 调用详情抽屉改为非模态：去掉遮罩，内容区自动让出右侧宽度，点另一行直接就地切换（原来必须先关抽屉）；当前行高亮标识。
 - `0.1.0-alpha.19` — 新增调用详情抽屉：点明细行从右侧滑出，字段对齐平台「调用详情」；新增 `GET /dsh-inkstone-usage/request?id=` 读本地行并按需合并平台详情（TTFT / 供应商 / 错误信息），离线时仍能打开。
 - `0.1.0-alpha.18` — 修 TPM/RPM 两个面板显示不一致：`useRates` 原来只在挂载时取一次，侧栏（随应用启动挂载）与看板（点开才挂载）拿到的是不同时刻的快照，于是出现"侧栏有曲线、看板为空"。现在每 30 秒静默刷新，并以 `lastSync.at` 为依赖，同步一落地两边同时更新。同时清掉 3 份重复的 `Dashboard` 定义（脚本化改写时旧副本未删除，实际生效的是最后一份），client.js 从 2359 行降到 1677 行。

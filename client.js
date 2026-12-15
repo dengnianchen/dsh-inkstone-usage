@@ -337,7 +337,9 @@ window.__ModuleLoader__.load({
 .ink-drawer-tag-bad{color:var(--dsw-alias-state-error-primary)}
 .ink-clickable{cursor:pointer}
 .ink-clickable:hover td{background:var(--dsw-alias-bg-layer-2)}
-.ink-clickable-active td{background:var(--dsw-alias-bg-layer-2);box-shadow:inset 2px 0 0 var(--dsw-alias-label-primary)}
+/* 标记只加在首格：写在 td 上会让每个单元格都长出一条左边线 */
+.ink-clickable-active td{background:var(--dsw-alias-bg-layer-2)}
+.ink-clickable-active td:first-child{box-shadow:inset 2px 0 0 var(--dsw-alias-label-primary)}
 .ink-drawer-busy{font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ink-row-title{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
 .ink-row-desc{color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:400;line-height:18px;overflow-wrap:anywhere}
