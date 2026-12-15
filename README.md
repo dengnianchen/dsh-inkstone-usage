@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.34
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.35
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.35` — 去掉点「端砚墨点」标题行打开主面板的功能（改为不可点；余额区和折线图仍可打开）。
 - `0.1.0-alpha.34` — 点左侧面板的墨点余额区域打开主面板后滚动到最顶端（此前只打开面板、不改变滚动位置）。
 - `0.1.0-alpha.33` — 用量明细的时间列改为左对齐（此前套用了数字列的右对齐）。
 - `0.1.0-alpha.32` — 主面板整理：没有 5 小时 / 7 天限速窗口时整段隐藏；「TPM / RPM」行去掉长说明、窗口切换按钮移到同行最右；删掉图表副标题只留峰值；TPM 柱子统一用图例里的蓝色；图例居中、间距 24px，RPM 图例改为线+点样式。
