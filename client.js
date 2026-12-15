@@ -738,7 +738,7 @@ window.__ModuleLoader__.load({
       return pick * magnitude
     }
 
-    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes, metric = 'total' }) {
+    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes }) {
       if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
 
       const W = 720
@@ -748,8 +748,8 @@ window.__ModuleLoader__.load({
       const innerW = W - PAD.left - PAD.right
       const innerH = H - PAD.top - PAD.bottom
 
-      // 平台口径含缓存命中；缓存剔除后的值也保留，供对照。
-      const tpm = buckets.map((bucket) => (metric === 'fresh' ? (bucket.fresh ?? bucket.tokens ?? 0) : (bucket.tokens ?? 0)))
+      // 官方口径：加权后的 TPM 消耗（输入类 ×5%，输出 ×100%）
+      const tpm = buckets.map((bucket) => bucket.weighted ?? 0)
       const rpm = buckets.map((bucket) => bucket.requests ?? 0)
       const peakTpm = Math.max(0, ...tpm)
       const peakRpm = Math.max(0, ...rpm)
@@ -860,13 +860,13 @@ window.__ModuleLoader__.load({
           timeOf(bucket.at)
           + ' · TPM ' + fmt(tpm[index]) + pct(tpm[index], tpmLimit)
           + ' · RPM ' + fmt(rpm[index]) + pct(rpm[index], rpmLimit)
-          + (bucket.fresh === undefined ? '' : ' · 其中非缓存 ' + fmt(bucket.fresh))))
+          + (bucket.tokens === undefined ? '' : ' · 含缓存总量 ' + fmt(bucket.tokens))))
       })
 
       return h('div', null,
         h('div', { className: 'ink-rate-head' },
           h('span', { className: 'ink-rate-title' },
-            (metric === 'fresh' ? 'TPM（柱·非缓存 Token）' : 'TPM（柱·全部 Token，含缓存）') + ' / RPM（线·请求数）'),
+            'TPM（柱·加权消耗） / RPM（线·滚动 60 秒请求数）'),
           h('span', { className: 'ink-rate-peak' },
             '峰值 TPM ' + fmt(peakTpm) + (tpmLimit ? ' · ' + ((peakTpm / tpmLimit) * 100).toFixed(0) + '%' : '')
             + ' ／ 峰值 RPM ' + fmt(peakRpm) + (rpmLimit ? ' · ' + ((peakRpm / rpmLimit) * 100).toFixed(0) + '%' : '')),
@@ -896,10 +896,10 @@ window.__ModuleLoader__.load({
         h('div', { className: 'ink-legend' },
           h('span', { className: 'ink-legend-item' },
             h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
-            'TPM 左轴（非缓存 Token，柱）'),
+            'TPM 左轴＝(未命中输入 + 缓存读取 + 缓存写入)/20 + 输出'),
           h('span', { className: 'ink-legend-item' },
             h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
-            'RPM 右轴（请求数，折线）'),
+            'RPM 右轴＝滑动 60 秒内的请求数'),
           bucketMinutes > 1
             ? h('span', { className: 'ink-legend-item' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
             : null,
@@ -1113,7 +1113,7 @@ window.__ModuleLoader__.load({
       const innerW = width - PAD * 2
       const innerH = height - PAD * 2
       const pct = (value, limit) => (limit !== null && limit > 0 ? (value / limit) * 100 : 0)
-      const tpm = buckets.map((bucket) => pct(bucket.tokens, data.tpmLimit))
+      const tpm = buckets.map((bucket) => pct(bucket.weighted, data.tpmLimit))
       const rpm = buckets.map((bucket) => pct(bucket.requests, data.rpmLimit))
       const peak = Math.max(100, ...tpm, ...rpm)
       const x = (index) => PAD + (index / (buckets.length - 1)) * innerW
@@ -1167,7 +1167,7 @@ window.__ModuleLoader__.load({
       const tpmPct = (data) => {
         const buckets = data?.buckets ?? []
         if (buckets.length === 0 || data?.tpmLimit === null) return null
-        return Math.max(...buckets.map((bucket) => ((bucket.tokens ?? bucket.fresh) / data.tpmLimit) * 100))
+        return Math.max(...buckets.map((bucket) => ((bucket.weighted ?? 0) / data.tpmLimit) * 100))
       }
       const rpmPct = (data) => {
         const buckets = data?.buckets ?? []
@@ -1591,7 +1591,6 @@ window.__ModuleLoader__.load({
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
       const [rateMinutes, setRateMinutes] = React.useState(60)
-      const [rateMetric, setRateMetric] = React.useState('total')
       const [detailId, setDetailId] = React.useState(null)
       const rates = useRates(rateMinutes, snapshot?.state?.lastSync?.at ?? reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
@@ -1808,19 +1807,12 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, 'TPM / RPM',
                 h('span', { className: 'ink-dash-hint' },
-                  (rateMetric === 'fresh'
-                    ? '口径：不含缓存命中（仅未缓存输入 + 缓存写入 + 输出）；'
-                    : '口径：含缓存命中的全部 token（平台口径）；')
-                  + '按处理时间摊到各分钟——输入落在开始时刻，输出按时长分摊；'
+                  'TPM 按官方公式加权（输入类 ÷20、输出 ×1），按处理时间摊到各分钟；'
+                  + 'RPM 用滑动 60 秒窗口（平台按该窗口执行）；'
                   + (rates.data === null || (rates.data.bucketMinutes ?? 1) === 1
                     ? '每分钟一柱，虚线为限额'
                     : '每 ' + rates.data.bucketMinutes + ' 分钟取最忙的一分钟，虚线为限额'))),
               h('span', { className: 'ink-grow' }),
-              h('div', { className: 'ink-seg' },
-                ...[['total', '含缓存'], ['fresh', '非缓存']].map(([value, label]) => h('button', {
-                  key: value, type: 'button', 'data-on': rateMetric === value,
-                  onClick: () => setRateMetric(value),
-                }, label))),
               h('div', { className: 'ink-seg' },
                 ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
                   key: value, type: 'button', 'data-on': rateMinutes === value,
@@ -1837,7 +1829,6 @@ window.__ModuleLoader__.load({
                       tpmLimit: rates.data.tpmLimit,
                       rpmLimit: rates.data.rpmLimit,
                       bucketMinutes: rates.data.bucketMinutes ?? 1,
-                      metric: rateMetric,
                     }),
                     (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
                       ? h('div', { className: 'ink-dash-meta' },
