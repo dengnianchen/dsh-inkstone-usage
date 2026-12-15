@@ -375,7 +375,6 @@ window.__ModuleLoader__.load({
 .ink-rate-head{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
 .ink-rate-title{font-size:11.5px;color:var(--dsw-alias-label-primary);font-weight:600}
 .ink-rate-peak{font-size:11px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
-.ink-rate-stack{display:flex;flex-direction:column;gap:14px}
 .ink-dash-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center}
 @media (max-width:760px){.ink-dash-2col{grid-template-columns:minmax(0,1fr)}}
 .ink-bars{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -721,97 +720,162 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * One rate-limit chart: per-minute bars plus a dashed line at the account's
-     * limit. The limit line is the whole point — it turns "how much did I use"
-     * into "how close am I to the ceiling".
-     * @param {{title: string, buckets: Array<{at: number, tokens: number, requests: number}>, limit: number|null, pick: (bucket: object) => number, unit: string}} props - chart inputs.
+     * TPM and RPM on one time axis: TPM as bars (left axis), RPM as a line
+     * (right axis), each with its own dashed limit.
+     *
+     * They cannot share one axis — tokens per minute run in the millions while
+     * requests per minute run in the tens — so each series gets the scale it
+     * needs and the two limit lines stay individually readable. Hovering any
+     * minute reports both numbers plus their own percentages.
+     * @param {{buckets: Array<object>, tpmLimit: number|null, rpmLimit: number|null, bucketMinutes: number}} props - series and limits.
      */
-    function RateChart({ title, buckets, limit, pick, unit, perMinute = 1, secondary, secondaryLabel }) {
+    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes }) {
       if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
+
       const W = 720
-      const H = 108
-      const PAD = { left: 52, right: 74, top: 10, bottom: 18 }
+      const H = 220
+      const PAD = { left: 54, right: 52, top: 12, bottom: 24 }
       const innerW = W - PAD.left - PAD.right
       const innerH = H - PAD.top - PAD.bottom
 
-      // 每个桶的值已经是"该区间内最忙一分钟"的速率，可直接与每分钟限额比较。
-      const values = buckets.map(pick)
-      const peak = Math.max(...values, 0)
-      // The axis must contain both the data and the limit, otherwise the limit
-      // line would float above the plot or squash the bars.
-      const ceiling = Math.max(peak, limit ?? 0, 1) * 1.08
-      const x = (index) => PAD.left + (index + 0.5) * (innerW / buckets.length)
-      const y = (value) => PAD.top + innerH - (value / ceiling) * innerH
-      const barW = Math.max(1.6, Math.min(12, (innerW / buckets.length) * 0.72))
+      const tpm = buckets.map((bucket) => bucket.fresh ?? bucket.tokens ?? 0)
+      const rpm = buckets.map((bucket) => bucket.requests ?? 0)
+      const peakTpm = Math.max(0, ...tpm)
+      const peakRpm = Math.max(0, ...rpm)
+      const tpmTop = Math.max(peakTpm, tpmLimit ?? 0, 1) * 1.08
+      const rpmTop = Math.max(peakRpm, rpmLimit ?? 0, 1) * 1.08
+
+      const x = (index) => PAD.left + (buckets.length === 1
+        ? innerW / 2
+        : (index / (buckets.length - 1)) * innerW)
+      const yTpm = (value) => PAD.top + innerH - (value / tpmTop) * innerH
+      const yRpm = (value) => PAD.top + innerH - (value / rpmTop) * innerH
+      const barW = Math.max(1.4, Math.min(10, (innerW / buckets.length) * 0.62))
+
+      const timeOf = (at) => {
+        const date = new Date(at)
+        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+      }
 
       const bars = buckets.map((bucket, index) => {
-        const value = values[index]
+        const value = tpm[index]
         if (value <= 0) return null
-        const ratio = limit !== null && limit > 0 ? value / limit : 0
+        const ratio = tpmLimit !== null && tpmLimit > 0 ? value / tpmLimit : 0
         const color = ratio >= 0.9 ? 'var(--dsw-alias-state-error-primary)'
           : ratio >= 0.7 ? 'var(--dsw-alias-state-warn-primary)'
             : 'var(--dsw-alias-brand-primary)'
-        const time = new Date(bucket.at)
-        const hhmm = String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0')
         return h('rect', {
-          key: bucket.at, x: x(index) - barW / 2, y: y(value),
-          width: barW, height: Math.max(0.8, y(0) - y(value)),
-          fill: color, 'fill-opacity': 0.85, rx: 1,
-        }, h('title', null,
-          `${hhmm} · ${fmt(value)} ${unit}`
-          + (limit === null ? '' : ' · 限额 ' + ((value / limit) * 100).toFixed(0) + '%')
-          + (secondary === undefined ? '' : ` · ${secondaryLabel ?? '合计'} ${fmt(secondary(bucket))}`)))
+          key: 'b' + bucket.at,
+          x: x(index) - barW / 2, y: yTpm(value),
+          width: barW, height: Math.max(0.8, yTpm(0) - yTpm(value)),
+          fill: color, 'fill-opacity': 0.7, rx: 1,
+        })
       })
 
-      // Three horizontal guides: the limit itself, and its 70% / 90% thresholds.
+      const linePath = rpm
+        .map((value, index) => `${index === 0 ? 'M' : 'L'}${x(index).toFixed(1)},${yRpm(value).toFixed(1)}`)
+        .join(' ')
+      const dots = rpm.map((value, index) => h('circle', {
+        key: 'd' + buckets[index].at,
+        cx: x(index), cy: yRpm(value), r: 1.8,
+        fill: SERIES_COLORS[1], 'vector-effect': 'non-scaling-stroke',
+      }))
+
+      // 两条限额线：左轴 token 用实虚线并标在左侧文字区，右轴请求数标在右侧
       const guides = []
-      if (limit !== null && limit > 0) {
-        for (const [ratio, label, dash] of [[1, '限额', '4 3'], [0.9, '90%', '2 4'], [0.7, '70%', '2 4']]) {
-          const value = limit * ratio
-          if (value > ceiling) continue
-          guides.push(h('line', {
-            key: `g${ratio}`, x1: PAD.left, x2: W - PAD.right, y1: y(value), y2: y(value),
-            stroke: ratio === 1 ? 'currentColor' : 'currentColor',
-            'stroke-width': ratio === 1 ? 1.4 : 1,
-            'stroke-dasharray': dash,
-            opacity: ratio === 1 ? 0.75 : 0.3,
-          }))
-          if (ratio === 1) {
-            guides.push(h('text', {
-              key: 'gl', x: W - PAD.right + 5, y: y(value) + 3.5,
-              'font-size': 9.5, fill: 'currentColor', opacity: 0.8,
-            }, '限额 ' + fmt(limit)))
-          }
-        }
+      if (tpmLimit !== null && tpmLimit > 0) {
+        guides.push(h('line', {
+          key: 'tpm-limit', x1: PAD.left, x2: W - PAD.right,
+          y1: yTpm(tpmLimit), y2: yTpm(tpmLimit),
+          stroke: SERIES_COLORS[0], 'stroke-width': 1.2, 'stroke-dasharray': '5 3', opacity: 0.75,
+        }))
+      }
+      if (rpmLimit !== null && rpmLimit > 0) {
+        // 两条轴都按「限额 ×1.08」留白，全宽画会落到同一高度、两条虚线完全重合。
+        // RPM 的限额只画右端一小段，既保留信息又不与 TPM 的线重叠。
+        guides.push(h('line', {
+          key: 'rpm-limit', x1: W - PAD.right - 30, x2: W - PAD.right,
+          y1: yRpm(rpmLimit), y2: yRpm(rpmLimit),
+          stroke: SERIES_COLORS[1], 'stroke-width': 1.4, 'stroke-dasharray': '4 3', opacity: 0.9,
+        }))
       }
 
-      const xLabels = [0, Math.floor(buckets.length / 2), buckets.length - 1].map((index) => {
-        const time = new Date(buckets[index].at)
-        return h('text', {
-          key: `l${index}`, x: x(index), y: H - 4, 'text-anchor': 'middle',
+      const axisLabels = [
+        h('text', { key: 'tmax', x: PAD.left - 8, y: PAD.top + 4, 'text-anchor': 'end', 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, fmt(tpmTop)),
+        h('text', { key: 't0', x: PAD.left - 8, y: yTpm(0) + 3.5, 'text-anchor': 'end', 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, '0'),
+        h('text', { key: 'rmax', x: W - PAD.right + 6, y: PAD.top + 4, 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, fmt(rpmTop)),
+        h('text', { key: 'r0', x: W - PAD.right + 6, y: yRpm(0) + 3.5, 'font-size': 9.5, fill: 'currentColor', opacity: 0.6 }, '0'),
+        h('text', {
+          key: 'tpm-label', x: PAD.left - 8, y: yTpm(tpmLimit ?? 0) - 4,
+          'text-anchor': 'end', 'font-size': 9, fill: SERIES_COLORS[0], opacity: 0.9,
+        }, tpmLimit === null ? '' : '限额'),
+        h('text', {
+          key: 'rpm-label', x: W - PAD.right + 6, y: yRpm(rpmLimit ?? 0) - 4,
+          'font-size': 9, fill: SERIES_COLORS[1], opacity: 0.9,
+        }, rpmLimit === null ? '' : '限额'),
+      ]
+
+      const labelEvery = Math.max(1, Math.ceil(buckets.length / 8))
+      const xLabels = buckets.map((bucket, index) => (index % labelEvery === 0 || index === buckets.length - 1
+        ? h('text', {
+          key: 'x' + bucket.at, x: x(index), y: H - 6, 'text-anchor': 'middle',
           'font-size': 9.5, fill: 'currentColor', opacity: 0.55,
-        }, String(time.getHours()).padStart(2, '0') + ':' + String(time.getMinutes()).padStart(2, '0'))
+        }, timeOf(bucket.at))
+        : null))
+
+      // 每格一块透明热区，一次 tooltip 同时给出 TPM 与 RPM
+      const hotspots = buckets.map((bucket, index) => {
+        const width = innerW / Math.max(1, buckets.length - 1)
+        const pct = (value, limit) => (limit !== null && limit > 0 ? ' · ' + ((value / limit) * 100).toFixed(0) + '%' : '')
+        return h('rect', {
+          key: 'h' + bucket.at,
+          x: x(index) - width / 2, y: PAD.top, width, height: innerH,
+          fill: 'transparent',
+        }, h('title', null,
+          timeOf(bucket.at)
+          + ' · TPM ' + fmt(tpm[index]) + pct(tpm[index], tpmLimit)
+          + ' · RPM ' + fmt(rpm[index]) + pct(rpm[index], rpmLimit)))
       })
 
       return h('div', null,
         h('div', { className: 'ink-rate-head' },
-          h('span', { className: 'ink-rate-title' }, title),
+          h('span', { className: 'ink-rate-title' }, 'TPM（柱·非缓存 Token） / RPM（线·请求数）'),
           h('span', { className: 'ink-rate-peak' },
-            '峰值 ' + fmt(peak) + (limit === null || limit <= 0 ? '' : ' · ' + ((peak / limit) * 100).toFixed(0) + '%')),
+            '峰值 TPM ' + fmt(peakTpm) + (tpmLimit ? ' · ' + ((peakTpm / tpmLimit) * 100).toFixed(0) + '%' : '')
+            + ' ／ 峰值 RPM ' + fmt(peakRpm) + (rpmLimit ? ' · ' + ((peakRpm / rpmLimit) * 100).toFixed(0) + '%' : '')),
         ),
         h('div', { className: 'ink-line-wrap' },
           h('svg', {
             className: 'ink-line-svg', viewBox: `0 0 ${W} ${H}`, role: 'img',
-            'aria-label': title, style: { color: 'var(--dsw-alias-label-secondary)' },
+            'aria-label': '每分钟 TPM 与 RPM，含平台限额',
+            style: { color: 'var(--dsw-alias-label-secondary)' },
           },
             h('line', {
-              x1: PAD.left, x2: W - PAD.right, y1: y(0), y2: y(0),
+              x1: PAD.left, x2: W - PAD.right, y1: yTpm(0), y2: yTpm(0),
               stroke: 'currentColor', 'stroke-width': 1, opacity: 0.3,
             }),
             ...guides,
             ...bars,
+            h('path', {
+              d: linePath, fill: 'none', stroke: SERIES_COLORS[1], 'stroke-width': 1.6,
+              'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
+            }),
+            ...dots,
+            ...axisLabels,
             ...xLabels,
+            ...hotspots,
           )),
+        h('div', { className: 'ink-legend' },
+          h('span', { className: 'ink-legend-item' },
+            h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
+            'TPM 左轴（非缓存 Token，柱）'),
+          h('span', { className: 'ink-legend-item' },
+            h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
+            'RPM 右轴（请求数，折线）'),
+          bucketMinutes > 1
+            ? h('span', { className: 'ink-legend-item' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
+            : null,
+        ),
       )
     }
 
@@ -1732,24 +1796,12 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')
               : rates.error
                 ? h('div', { className: 'ink-empty-hint ink-err' }, rates.error)
-                : h('div', { className: 'ink-rate-stack' },
-                    h(RateChart, {
-                      title: 'TPM（每分钟非缓存 Token）',
+                : h('div', null,
+                    h(RateCombo, {
                       buckets: rates.data.buckets,
-                      limit: rates.data.tpmLimit,
-                      pick: (bucket) => bucket.fresh,
-                      unit: 'token',
-                      secondary: (bucket) => bucket.tokens,
-                      secondaryLabel: '含缓存',
-                      perMinute: rates.data.bucketMinutes ?? 1,
-                    }),
-                    h(RateChart, {
-                      title: 'RPM（每分钟请求）',
-                      buckets: rates.data.buckets,
-                      limit: rates.data.rpmLimit,
-                      pick: (bucket) => bucket.requests,
-                      unit: '次',
-                      perMinute: rates.data.bucketMinutes ?? 1,
+                      tpmLimit: rates.data.tpmLimit,
+                      rpmLimit: rates.data.rpmLimit,
+                      bucketMinutes: rates.data.bucketMinutes ?? 1,
                     }),
                     (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
                       ? h('div', { className: 'ink-dash-meta' },
