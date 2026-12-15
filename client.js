@@ -1171,6 +1171,29 @@ window.__ModuleLoader__.load({
 
       const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
 
+      // 从相邻两次同步的间隔反推 cron 的频率（取最近 10 次的中位数，避开手动同步）。
+      const observedCadence = (() => {
+        const recent = (state?.syncHistory ?? []).slice(-12)
+        const gaps = []
+        for (let index = 1; index < recent.length; index += 1) {
+          const gap = (recent[index].at - recent[index - 1].at) / 1000
+          if (gap > 5 && gap < 3600) gaps.push(gap)
+        }
+        if (gaps.length < 2) return { text: '—', hint: '同步记录还不够，无法估算' }
+        gaps.sort((a, b) => a - b)
+        const median = gaps[Math.floor(gaps.length / 2)]
+        const fulls = recent.filter((row) => row.full === true)
+        const fullGap = fulls.length >= 2
+          ? Math.round((fulls.at(-1).at - fulls.at(-2).at) / 1000)
+          : null
+        const rounded = median >= 120 ? Math.round(median / 60) + ' 分钟' : Math.round(median) + ' 秒'
+        return {
+          text: rounded,
+          hint: '每 ' + rounded + ' 一次'
+            + (fullGap === null ? '' : '；全量间隔约 ' + Math.round(fullGap / 60) + ' 分钟'),
+        }
+      })()
+
       // First paint happens before /state answers; reading config here would throw.
       if (view.snapshot === null) {
         return h('div', { className: 'ink-settings' },
@@ -1239,6 +1262,14 @@ window.__ModuleLoader__.load({
               : '宿主自轮询（仅在只跑一个实例时正确）',
           }, h('div', { className: 'ink-row-value' },
             config?.schedule === 'cron' ? '系统 cron' : '宿主自轮询')),
+          config?.schedule === 'cron'
+            ? h(SettingRow, {
+              title: '实测频率',
+              // cron 的条目写在用户自己的 crontab 里，插件看不到；只能从同步记录
+              // 反推。这决定了 auto 模式多久做一次全量，所以值得显示。
+              description: observedCadence.hint,
+            }, h('div', { className: 'ink-row-value' }, observedCadence.text))
+            : null,
           config === undefined || config.schedule === 'cron'
             ? null
             : h(SettingRow, {
