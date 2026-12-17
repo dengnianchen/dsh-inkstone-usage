@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.35
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.36
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.36` — 主面板的视图选项持久化到 localStorage：时间段、TPM/RPM 窗口、明细的模型/状态筛选与页码，刷新或重开面板后保持上次选择（读入时校验，非法值回落默认值）。
 - `0.1.0-alpha.35` — 去掉点「端砚墨点」标题行打开主面板的功能（改为不可点；余额区和折线图仍可打开）。
 - `0.1.0-alpha.34` — 点左侧面板的墨点余额区域打开主面板后滚动到最顶端（此前只打开面板、不改变滚动位置）。
 - `0.1.0-alpha.33` — 用量明细的时间列改为左对齐（此前套用了数字列的右对齐）。
