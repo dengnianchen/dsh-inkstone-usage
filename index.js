@@ -85,19 +85,6 @@ export function apply(ctx, rawConfig) {
     res.end(text)
   }
 
-  /** Apply the browser-trust fence; true when the request was already answered. */
-  function rejected(req, res) {
-    const connection = ctx.get('connection')
-    if (connection === undefined) {
-      sendJson(res, 403, { ok: false, error: 'no-trust-service' })
-      return true
-    }
-    const rejection = connection.requestRejection({ headers: req.headers })
-    if (rejection === undefined) return false
-    sendJson(res, rejection, { ok: false, error: 'untrusted' })
-    return true
-  }
-
   /** Read a JSON request body with a small size ceiling. */
   async function readJson(req) {
     const chunks = []
@@ -136,7 +123,8 @@ export function apply(ctx, rawConfig) {
     kind: 'prefix',
     path: ROUTE_PREFIX,
     handler: async (req, res) => {
-      if (rejected(req, res)) return
+      // DSH 0.3 起，命名路由由 WebServer 自己走 webserver/authorize 鉴权
+      // （connection 服务的 requestRejection 已移除），这里不再重复校验来源。
       const url = new URL(req.url ?? '/', 'http://dsh.invalid')
       const action = url.pathname.slice(ROUTE_PREFIX.length).replace(/^\//, '')
 
