@@ -206,6 +206,53 @@ window.__ModuleLoader__.load({
       return { snapshot, loading, error, refresh }
     }
 
+    /** localStorage key holding the dashboard's last-used view options. */
+    const UI_STATE_KEY = 'dsh-inkstone-usage:ui'
+
+    /** Read the persisted view options; tolerate private mode or corrupt JSON. */
+    function readUiState() {
+      try {
+        const raw = window.localStorage.getItem(UI_STATE_KEY)
+        const parsed = raw === null ? null : JSON.parse(raw)
+        return parsed !== null && typeof parsed === 'object' ? parsed : {}
+      } catch {
+        return {}
+      }
+    }
+
+    /**
+     * React.useState whose value survives a reload, scoped to this browser.
+     *
+     * View choices (time span, TPM/RPM window, table filters and page) are user
+     * preferences rather than usage data, so they live in localStorage: the
+     * Host mirror stays the single source of truth for numbers.
+     * @param {string} key - field inside the persisted object.
+     * @param {any} fallback - default when nothing is stored or the stored value is invalid.
+     * @param {(value: any) => any} [sanitize] - returns the safe value for an untrusted stored entry.
+     * @returns {[any, (next: any) => void]} value and setter (accepts an updater function).
+     */
+    function usePersistedState(key, fallback, sanitize) {
+      const [value, setValue] = React.useState(() => {
+        const stored = readUiState()[key]
+        if (stored === undefined) return fallback
+        return sanitize === undefined ? stored : sanitize(stored)
+      })
+      const update = React.useCallback((next) => {
+        setValue((previous) => {
+          const resolved = typeof next === 'function' ? next(previous) : next
+          try {
+            const all = readUiState()
+            all[key] = resolved
+            window.localStorage.setItem(UI_STATE_KEY, JSON.stringify(all))
+          } catch {
+            // Storage may be unavailable (private mode, quota); the value still works in memory.
+          }
+          return resolved
+        })
+      }, [key])
+      return [value, update]
+    }
+
     /**
      * Health of the mirror, for the chip dot and the panel header.
      * @param {any} snapshot - state response body.
@@ -1711,12 +1758,16 @@ window.__ModuleLoader__.load({
       const health = healthOf(snapshot)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
-      const [span, setSpan] = React.useState('14d')
+      const [span, setSpan] = usePersistedState('span', '14d',
+        (value) => ['24h', '48h', '7d', '14d', '30d', 'all'].includes(value) ? value : '14d')
       const [reload, setReload] = React.useState(0)
-      const [page, setPage] = React.useState(1)
+      const [page, setPage] = usePersistedState('page', 1,
+        (value) => Number.isInteger(value) && value >= 1 ? value : 1)
       const [pageSize] = React.useState(20)
-      const [model, setModel] = React.useState('')
-      const [status, setStatus] = React.useState('')
+      const [model, setModel] = usePersistedState('model', '',
+        (value) => typeof value === 'string' ? value : '')
+      const [status, setStatus] = usePersistedState('status', '',
+        (value) => ['', 'SUCCEEDED', 'FAILED'].includes(value) ? value : '')
 
       const credential = state?.credential ?? { configured: false }
       const packages = Array.isArray(state?.packages) ? state.packages : []
@@ -1728,7 +1779,8 @@ window.__ModuleLoader__.load({
       // log table are server-side reads, so they follow the chosen span/filter.
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
-      const [rateMinutes, setRateMinutes] = React.useState(60)
+      const [rateMinutes, setRateMinutes] = usePersistedState('rateMinutes', 60,
+        (value) => [30, 60, 360].includes(value) ? value : 60)
       const [detailId, setDetailId] = React.useState(null)
       const rates = useRates(rateMinutes, snapshot?.state?.lastSync?.at ?? reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
