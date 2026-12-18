@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.37
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-alpha.38
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -151,6 +151,7 @@ crontab -e
 
 ## 变更
 
+- `0.1.0-alpha.38` — 侧栏底部排版收紧：墨点余额进度条与 TPM/RPM 迷你折线图并排一行。余额改为 270° 环形进度（缺口在下方，弧长为剩余占比），中心显示剩余墨点数额；环固定 60×60 靠左，折线图占右侧剩余宽度。原来独立的余额数字行随之去掉。
 - `0.1.0-alpha.37` — 适配 DSH 0.3：`connection.requestRejection` 已被移除（命名路由改由 WebServer 自己走 `webserver/authorize` 鉴权），去掉插件里的手动来源校验。这修掉了升级后设置页一直显示「读取中…」、所有路由返回 400 的问题。
 - `0.1.0-alpha.36` — 主面板的视图选项持久化到 localStorage：时间段、TPM/RPM 窗口、明细的模型/状态筛选与页码，刷新或重开面板后保持上次选择（读入时校验，非法值回落默认值）。
 - `0.1.0-alpha.35` — 去掉点「端砚墨点」标题行打开主面板的功能（改为不可点；余额区和折线图仍可打开）。
