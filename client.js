@@ -35,6 +35,17 @@ window.__ModuleLoader__.load({
      * @param {number|null|undefined} value - raw count.
      * @returns {string} localized-ish compact text, or `—`.
      */
+    /** Compact western units for the ring centre (3.8M / 950K), where 万 would not fit. */
+    function fmtCompact(value) {
+      if (value === null || value === undefined || !Number.isFinite(value)) return '—'
+      const abs = Math.abs(value)
+      const trim = (text) => text.replace(/\.0+$/, '')
+      if (abs >= 1e6) return trim((value / 1e6).toFixed(1)) + 'M'
+      if (abs >= 1e3) return trim((value / 1e3).toFixed(1)) + 'K'
+      if (Number.isInteger(value)) return value.toLocaleString('zh-CN')
+      return value.toFixed(1)
+    }
+
     function fmt(value) {
       if (value === null || value === undefined || !Number.isFinite(value)) return '—'
       const abs = Math.abs(value)
@@ -1421,7 +1432,7 @@ window.__ModuleLoader__.load({
               className: 'ink-ring', type: 'button', onClick: () => onOpen('top'),
               title: '剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total)) + ' · 打开看板',
             },
-              h(CreditRing, { ratio: remainingRatio, label: fmt(remaining), tone: toneOf(usedRatio) }),
+              h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio) }),
             ),
             h('button', {
               className: 'ink-side-chart-btn', type: 'button', onClick: () => onOpen('rates'),
