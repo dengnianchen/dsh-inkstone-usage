@@ -817,7 +817,7 @@ window.__ModuleLoader__.load({
       return pick * magnitude
     }
 
-    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes }) {
+    function RateCombo({ buckets, tpmLimit, rpmLimit, bucketMinutes, bucketDays }) {
       if (buckets.length === 0) return h('div', { className: 'ink-empty-hint' }, '没有数据')
 
       const W = 720
@@ -849,7 +849,10 @@ window.__ModuleLoader__.load({
 
       const timeOf = (at) => {
         const date = new Date(at)
-        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+        const pad = (value) => String(value).padStart(2, '0')
+        // 按天分桶时坐标是日期；按分钟/15分钟分桶时是时刻。
+        if (bucketDays === true) return pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+        return pad(date.getHours()) + ':' + pad(date.getMinutes())
       }
 
       const bars = buckets.map((bucket, index) => {
@@ -958,9 +961,11 @@ window.__ModuleLoader__.load({
         h('span', { className: 'ink-legend-item', key: 'limit' },
           h('span', { className: 'ink-legend-dash' }),
           '限额：TPM ' + fmt(tpmLimit) + ' / RPM ' + fmt(rpmLimit)),
-        bucketMinutes > 1
-          ? h('span', { className: 'ink-legend-item', key: 'minute' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
-          : null,
+        bucketDays === true
+          ? h('span', { className: 'ink-legend-item', key: 'minute' }, '每天取最忙的一分钟')
+          : bucketMinutes > 1
+            ? h('span', { className: 'ink-legend-item', key: 'minute' }, '每 ' + bucketMinutes + ' 分钟取最忙的一分钟')
+            : null,
       ]
 
       return h('div', null,
@@ -1187,8 +1192,8 @@ window.__ModuleLoader__.load({
       return { data, loading, error }
     }
 
-    /** Per-minute TPM / RPM over the recent past. */
-    function useRates(minutes, reload) {
+    /** Per-minute TPM / RPM over the recent past (or a dashboard span). */
+    function useRates(query, reload) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -1197,7 +1202,7 @@ window.__ModuleLoader__.load({
         let disposed = false
         const load = (quiet) => {
           if (!quiet) setLoading(true)
-          getJson(`/rates?minutes=${minutes}`)
+          getJson(`/rates?${query}`)
             .then((body) => {
               if (disposed) return
               setData(body?.rates ?? null)
@@ -1220,7 +1225,7 @@ window.__ModuleLoader__.load({
           disposed = true
           clearInterval(timer)
         }
-      }, [minutes, reload])
+      }, [query, reload])
 
       return { data, loading, error }
     }
@@ -1348,7 +1353,7 @@ window.__ModuleLoader__.load({
       const view = useSnapshot()
       const state = view.snapshot?.state
       const health = healthOf(view.snapshot)
-      const rates = useRates(60, state?.lastSync?.at ?? 0)
+      const rates = useRates('minutes=60', state?.lastSync?.at ?? 0)
 
       const credential = state?.credential ?? { configured: false }
       const remaining = state?.balance?.remainingCredits ?? null
@@ -1818,10 +1823,9 @@ window.__ModuleLoader__.load({
       // log table are server-side reads, so they follow the chosen span/filter.
       const timeline = useSeries(span, reload)
       const modelStats = useModelStats(span, reload)
-      const [rateMinutes, setRateMinutes] = usePersistedState('rateMinutes', 60,
-        (value) => [30, 60, 360].includes(value) ? value : 60)
       const [detailId, setDetailId] = React.useState(null)
-      const rates = useRates(rateMinutes, snapshot?.state?.lastSync?.at ?? reload)
+      // TPM/RPM 跟随大时间窗口与它的分辨率，不再有独立的时间窗开关。
+      const rates = useRates('span=' + span, snapshot?.state?.lastSync?.at ?? reload)
       const logs = useLogs({ page, pageSize, model, status, span, reload })
 
       const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
@@ -2037,11 +2041,6 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-toolbar' },
               h('div', { className: 'ink-dash-h' }, 'TPM / RPM'),
               h('span', { className: 'ink-grow' }),
-              h('div', { className: 'ink-seg' },
-                ...[[30, '30 分钟'], [60, '1 小时'], [360, '6 小时']].map(([value, label]) => h('button', {
-                  key: value, type: 'button', 'data-on': rateMinutes === value,
-                  onClick: () => setRateMinutes(value),
-                }, label))),
             ),
             rates.loading && rates.data === null
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')
@@ -2053,10 +2052,10 @@ window.__ModuleLoader__.load({
                       tpmLimit: rates.data.tpmLimit,
                       rpmLimit: rates.data.rpmLimit,
                       bucketMinutes: rates.data.bucketMinutes ?? 1,
+                      bucketDays: rates.data.bucketDays === true,
                     }),
                     (rates.data.buckets ?? []).every((bucket) => bucket.requests === 0)
-                      ? h('div', { className: 'ink-dash-meta' },
-                        '最近 ' + rateMinutes + ' 分钟没有请求，虚线是限额位置')
+                      ? h('div', { className: 'ink-dash-meta' }, '所选时间段没有请求，虚线是限额位置')
                       : null,
                   ),
           ),

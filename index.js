@@ -162,6 +162,7 @@ export function apply(ctx, rawConfig) {
         }
         if (action === 'rates' && (req.method === 'GET' || req.method === 'HEAD')) {
           const rates = await engine.fetchRates({
+            span: url.searchParams.get('span') ?? undefined,
             minutes: url.searchParams.get('minutes') ?? undefined,
             bucketMinutes: url.searchParams.get('bucketMinutes') ?? undefined,
           })
