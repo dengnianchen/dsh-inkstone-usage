@@ -418,19 +418,18 @@ window.__ModuleLoader__.load({
 .ink-side-tool:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .ink-side-tool:disabled{opacity:.45;cursor:default}
 .ink-side-tool-busy svg{animation:ink-spin .9s linear infinite}
-.ink-side-body{display:block;width:100%;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
-.ink-side-body:hover .ink-side-value .ink-side-num,.ink-side-body:hover .ink-side-value .ink-side-unit{color:var(--dsw-alias-brand-primary)}
-.ink-side-chart-btn{display:block;width:100%;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+.ink-side-main{display:flex;align-items:center;gap:10px}
+.ink-ring{display:flex;align-items:center;justify-content:center;flex:0 0 60px;width:60px;height:60px;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;border-radius:50%}
+.ink-ring:hover .ink-ring-num{fill:var(--dsw-alias-brand-primary)}
+.ink-ring-num{font-family:inherit;font-size:13px;font-weight:670;letter-spacing:-.02em}
+.ink-side-chart-btn{display:block;flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
 .ink-side-chart-btn:hover .ink-side-legend{color:var(--dsw-alias-label-primary)}
 .ink-side-title{font-weight:640}
 .ink-side-status{font-size:10.5px;color:var(--dsw-alias-label-secondary)}
-.ink-side-value{display:flex;align-items:baseline;gap:2px;font-variant-numeric:tabular-nums}
-.ink-side-num{font-size:16px;font-weight:670;letter-spacing:-.01em}
-.ink-side-unit{font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ink-side-note{font-size:10.5px;color:var(--dsw-alias-label-secondary);line-height:1.5}
 .ink-side-chart-wrap{margin-top:2px}
 .ink-side-chart{display:block;width:100%;color:var(--dsw-alias-label-secondary)}
-.ink-side-legend{display:flex;align-items:center;gap:8px;margin-top:3px;font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.ink-side-legend{display:flex;align-items:center;flex-wrap:wrap;gap:2px 8px;margin-top:2px;font-size:10px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .ink-rail{display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;padding:6px 0;border:none;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:9.5px;cursor:pointer}
 .ink-rail:hover{background:var(--dsw-alias-bg-layer-2)}
 .ink-rail-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-success-primary)}
@@ -1289,6 +1288,45 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Ring gauge for the remaining credit share, with the amount in the middle.
+     *
+     * A 270° arc with the gap at the bottom (same shape as the reference design);
+     * the arc length is the remaining share, so a shrinking arc means spending.
+     * @param {{ratio: number|null, label: string, tone: string}} props - remaining percent, centre text, tone suffix.
+     */
+    function CreditRing({ ratio, label, tone }) {
+      const R = 25
+      const CIRCLE = 100 // pathLength normalises the circumference
+      const ARC = 75 // 270° of the ring
+      const filled = ratio === null ? 0 : Math.max(0, Math.min(100, ratio)) / 100 * ARC
+      const stroke = tone === '-error' ? 'var(--dsw-alias-state-error-primary)'
+        : tone === '-warn' ? 'var(--dsw-alias-state-warn-primary)'
+          : 'var(--dsw-alias-brand-primary)'
+      return h('svg', {
+        width: 60, height: 60, viewBox: '0 0 64 64', role: 'img',
+        'aria-label': '剩余墨点占比 ' + (ratio === null ? '未知' : ratio.toFixed(0) + '%'),
+        style: { color: 'var(--dsw-alias-label-secondary)' },
+      },
+        h('circle', {
+          cx: 32, cy: 32, r: R, fill: 'none', pathLength: CIRCLE,
+          stroke: 'currentColor', opacity: 0.18, 'stroke-width': 6.5, 'stroke-linecap': 'round',
+          'stroke-dasharray': ARC + ' ' + CIRCLE, transform: 'rotate(135 32 32)',
+        }),
+        filled > 0
+          ? h('circle', {
+            cx: 32, cy: 32, r: R, fill: 'none', pathLength: CIRCLE,
+            stroke, 'stroke-width': 6.5, 'stroke-linecap': 'round',
+            'stroke-dasharray': filled.toFixed(2) + ' ' + CIRCLE, transform: 'rotate(135 32 32)',
+          })
+          : null,
+        h('text', {
+          x: 32, y: 32, className: 'ink-ring-num', 'text-anchor': 'middle',
+          'dominant-baseline': 'central', fill: 'currentColor',
+        }, label),
+      )
+    }
+
+    /**
      * Sidebar-foot summary: credit balance plus the recent TPM / RPM shape.
      *
      * The composer chip this replaces was scoped to one conversation, but credit
@@ -1378,27 +1416,19 @@ window.__ModuleLoader__.load({
 
         credential.configured !== true
           ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
-          : h(React.Fragment, null,
+          : h('div', { className: 'ink-side-main' },
             h('button', {
-              className: 'ink-side-body', type: 'button', onClick: () => onOpen('top'),
-              title: '打开端砚墨点看板',
+              className: 'ink-ring', type: 'button', onClick: () => onOpen('top'),
+              title: '剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total)) + ' · 打开看板',
             },
-              h('div', { className: 'ink-side-value' },
-                h('span', { className: 'ink-side-num' }, fmt(remaining)),
-                h('span', { className: 'ink-side-unit' }, total === null ? '剩余墨点' : ' / ' + fmt(total)),
-              ),
-              h('div', { className: 'ink-bar', style: { margin: '6px 0 8px' } },
-                h('div', {
-                  className: 'ink-bar-fill' + (toneOf(usedRatio) === '' ? '' : ' ink-bar-fill' + toneOf(usedRatio)),
-                  style: { width: (remainingRatio ?? 0) + '%' },
-                })),
+              h(CreditRing, { ratio: remainingRatio, label: fmt(remaining), tone: toneOf(usedRatio) }),
             ),
             h('button', {
               className: 'ink-side-chart-btn', type: 'button', onClick: () => onOpen('rates'),
-              title: '打开端砚墨点看板，定位到 TPM / RPM',
+              title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
             },
               h('div', { className: 'ink-side-chart-wrap' },
-                h(MiniRates, { data: rates.data }),
+                h(MiniRates, { data: rates.data, height: 42 }),
                 h('div', { className: 'ink-side-legend' },
                   h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
                     h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
@@ -1406,8 +1436,6 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
                     h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
                     'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
-                  h('span', { className: 'ink-grow' }),
-                  h('span', null, '近 1 小时'),
                 )),
             ),
           ),
