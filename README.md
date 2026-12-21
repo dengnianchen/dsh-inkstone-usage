@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.1.0-beta.3
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.1
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,7 +153,7 @@ crontab -e
 
 ## 变更
 
-- `0.1.0-beta.3` — 多账号：`bin/sync.mjs` 同步所有已配账号（新增 `--account`）；主面板页头下拉框切换账号；「设置 → 端砚墨点」管理账号（添加/删除、更换 token、是否显示在左侧栏），左侧栏按账号各显示一块。账号注册表存 `<dataDir>/accounts.json`，非默认账号镜像在 `<dataDir>/accounts/<id>/`；原有单账号安装自动成为「主账号」，无需迁移。
+- `0.2.0-alpha.1` — 多账号：`bin/sync.mjs` 同步所有已配账号（新增 `--account`）；主面板页头下拉框切换账号；「设置 → 端砚墨点」管理账号（添加/删除、更换 token、是否显示在左侧栏），左侧栏按账号各显示一块。账号注册表存 `<dataDir>/accounts.json`，非默认账号镜像在 `<dataDir>/accounts/<id>/`；原有单账号安装自动成为「主账号」，无需迁移。
 - `0.1.0-beta.2` — 主面板的 TPM/RPM 图跟随大时间窗口，去掉独立的 30 分钟/1 小时/6 小时切换：24 小时按 15 分钟、48 小时按 30 分钟分桶，更长窗口按天分桶，每格仍取区间内最忙的一分钟。
 - `0.1.0-beta.1` — 首个 beta：在此前 39 个 alpha 的基础上功能与界面已稳定，并适配 DSH 0.3；本版主要把 README 的说明对齐当前行为（侧栏环形余额 + 折线、TPM 官方加权口径、RPM 滑动窗口），无代码改动。
 - `0.1.0-alpha.39` — 环形进度中心改用紧凑记法（380 万 → 3.8M，950K 等），避免「万」字在 60px 环内显得拥挤。
