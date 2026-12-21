@@ -67,17 +67,48 @@ export function apply(ctx, rawConfig) {
   }
 
   /**
-   * Describe a credential for the page without exposing it.
-   * `credentials.describe()` also returns a `masked` preview that is a real
-   * slice of the token, so only the boolean facts are forwarded.
+   * Masked preview shaped like the models settings page: first 8 characters,
+   * bullets, and the last 4 characters. Never the full value.
+   *
+   * Deliberately not `credentials.describe().masked`: that preview keeps
+   * everything up to the first `-`/`_` plus five characters, which is the
+   * whole token when a JWT-style uaa-token has no dash near the front.
+   */
+  function maskOf(value) {
+    const chars = Array.from(value)
+    if (chars.length <= 12) return '•'.repeat(chars.length)
+    const bullets = Math.min(32, Math.max(8, chars.length - 12))
+    return `${chars.slice(0, 8).join('')}${'•'.repeat(bullets)}${chars.slice(-4).join('')}`
+  }
+
+  /**
+   * Describe a credential for the page without exposing it. `masked` is built
+   * here from the resolved value (same shape as the models settings page).
    */
   async function describeCredentialRef(ref) {
     const credentials = ctx.get('credentials')
     if (credentials !== undefined) {
       try {
         const info = await credentials.describe(ref)
+        if (info.configured === true) {
+          let masked
+          try {
+            const resolved = await credentials.resolve(ref)
+            if (resolved !== undefined && typeof resolved.value === 'string' && resolved.value !== '') {
+              masked = maskOf(resolved.value)
+            }
+          } catch {
+            // A preview is optional; the field can still render its bullet fallback.
+          }
+          return {
+            configured: true,
+            ...(info.source === undefined ? {} : { source: info.source }),
+            ...(masked === undefined ? {} : { masked }),
+            writable: info.writable === true,
+          }
+        }
         return {
-          configured: info.configured === true,
+          configured: false,
           ...(info.source === undefined ? {} : { source: info.source }),
           writable: info.writable === true,
         }
@@ -86,7 +117,11 @@ export function apply(ctx, rawConfig) {
       }
     }
     const ambient = await tokenOfRef(ref)
-    return { configured: ambient !== undefined, source: ambient === undefined ? undefined : 'environment', writable: false }
+    return {
+      configured: ambient !== undefined,
+      ...(ambient === undefined ? {} : { source: 'environment', masked: maskOf(ambient) }),
+      writable: false,
+    }
   }
 
   /** account.id → { account, engine, loaded } */
