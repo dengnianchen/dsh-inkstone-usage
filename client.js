@@ -400,6 +400,12 @@ window.__ModuleLoader__.load({
 .ink-btn-primary:hover{opacity:.88}
 .ink-input{box-sizing:border-box;width:100%;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
 .ink-key-field{display:flex;align-items:center;gap:8px;min-height:36px;width:100%}
+.ink-acct{padding:16px 0 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.ink-acct-head{display:flex;align-items:center;gap:6px}
+.ink-acct-head .ink-row-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ink-tip-anchor{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;outline:none;border-radius:50%}
+.ink-tip-anchor:hover,.ink-tip-anchor:focus-visible{color:var(--dsw-alias-label-primary)}
+.ink-tip-pop{position:fixed;z-index:2000;transform:translate(-50%,calc(-100% - 6px));max-width:260px;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none;white-space:normal;text-align:left}
 .ink-key-mask{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}
 .ink-key-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer}
 .ink-key-icon:hover{color:var(--dsw-alias-label-primary)}
@@ -657,6 +663,64 @@ window.__ModuleLoader__.load({
             style: { width: `${percent === null ? 0 : percent}%` },
           })),
         reset === '' ? null : h('div', { className: 'ink-sub', style: { marginTop: '2px' } }, reset),
+      )
+    }
+
+    /** 问号图标（账号信息提示的锚点）。 */
+    function helpIcon() {
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('circle', { cx: 8, cy: 8, r: 6.4, stroke: 'currentColor', 'stroke-width': 1.3 }),
+        h('path', { d: 'M6.2 6.1a1.85 1.85 0 1 1 2.75 1.62c-.6.32-.95.7-.95 1.3', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round' }),
+        h('circle', { cx: 8, cy: 11.4, r: 0.75, fill: 'currentColor' }),
+      )
+    }
+
+    /** 监视器图标：眼睛睁开＝在左侧栏显示，划掉＝隐藏。 */
+    function monitorEyeIcon(visible) {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true,
+      },
+        h('rect', { x: 1.6, y: 2.2, width: 12.8, height: 8.8, rx: 1.6 }),
+        h('path', { d: 'M5.5 13.8h5M8 11v2.8' }),
+        h('path', { d: 'M4.4 6.6c.75-1.15 2.1-1.9 3.6-1.9s2.85.75 3.6 1.9c-.75 1.15-2.1 1.9-3.6 1.9S5.15 7.75 4.4 6.6Z' }),
+        visible
+          ? h('circle', { cx: 8, cy: 6.6, r: 0.9, fill: 'currentColor', stroke: 'none' })
+          : h('path', { d: 'M4.2 4.4l7.6 4.4' }),
+      )
+    }
+
+    /** 垃圾桶图标（删除账号）。 */
+    function trashIcon() {
+      return h('svg', {
+        width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true,
+      },
+        h('path', { d: 'M2.5 4.2h11M6 4.2V2.8h4v1.4M4 4.2l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.6 7v4M9.4 7v4' }),
+      )
+    }
+
+    /** 悬停提示：浮层用 fixed 定位在锚点上方，不会被设置弹窗的滚动容器裁掉。 */
+    function HoverTip({ tip, children }) {
+      const [at, setAt] = React.useState(null)
+      const show = (event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        const half = 130
+        setAt({
+          left: Math.min(Math.max(rect.left + rect.width / 2, half), Math.max(half, window.innerWidth - half)),
+          top: rect.top,
+        })
+      }
+      const hide = () => setAt(null)
+      return h('span', {
+        className: 'ink-tip-anchor',
+        onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide,
+        tabIndex: 0, 'aria-label': tip,
+      },
+        children,
+        at === null
+          ? null
+          : h('span', { className: 'ink-tip-pop', role: 'tooltip', style: { left: at.left + 'px', top: at.top + 'px' } }, tip),
       )
     }
 
@@ -1937,30 +2001,35 @@ window.__ModuleLoader__.load({
             h('span', { className: 'ink-row-title' }, '账号'),
             h('span', { className: 'ink-row-desc' },
               accounts.length + ' 个 · 左侧栏显示 ' + accounts.filter((account) => account.sidebar !== false).length + ' 个')),
-          ...accounts.map((account) => h('div', { key: account.id },
-            h(SettingRow, {
-              title: account.name + (account.id === activeId ? ' · 当前' : ''),
-              description: '凭据引用 · ' + account.tokenRef + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ''),
-            }, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } },
+          ...accounts.map((account) => h('div', { key: account.id, className: 'ink-acct' },
+            h('div', { className: 'ink-acct-head' },
+              h('span', { className: 'ink-row-title' }, account.name + (account.id === activeId ? ' · 当前' : '')),
+              h(HoverTip, {
+                tip: '凭据引用 · ' + account.tokenRef
+                  + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ' · 未配置'),
+              }, helpIcon()),
+              h('span', { className: 'ink-grow' }),
               h('button', {
-                className: 'ink-set-btn', type: 'button',
-                title: '是否出现在左侧监视组件',
+                className: 'ink-icon-btn', type: 'button',
+                title: account.sidebar !== false ? '左侧栏显示中 · 点击隐藏' : '左侧栏已隐藏 · 点击显示',
+                'aria-label': account.sidebar !== false ? '在左侧栏隐藏此账号' : '在左侧栏显示此账号',
+                'aria-pressed': account.sidebar !== false,
                 onClick: () => void toggleSidebar(account),
-              }, account.sidebar !== false ? '左侧栏显示中' : '左侧栏已隐藏'),
+              }, monitorEyeIcon(account.sidebar !== false)),
               account.id === 'default'
                 ? null
                 : h('button', {
-                  className: 'ink-set-btn', type: 'button',
+                  className: 'ink-icon-btn', type: 'button',
+                  title: '删除账号', 'aria-label': '删除账号',
                   onClick: () => void removeAccount(account),
-                }, '删除'),
-            )),
-            h('div', { className: 'ink-set-form' },
-              h(KeyField, {
-                key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
-                account: account.id,
-                credential: account,
-                onSaved: async () => { await refreshAccounts() },
-              })),
+                }, trashIcon()),
+            ),
+            h(KeyField, {
+              key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
+              account: account.id,
+              credential: account,
+              onSaved: async () => { await refreshAccounts() },
+            }),
           )),
           adding
             ? h('div', { className: 'ink-set-form' },
