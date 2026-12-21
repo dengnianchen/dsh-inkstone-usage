@@ -403,12 +403,14 @@ window.__ModuleLoader__.load({
 .ink-acct{padding:16px 0 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-acct-head{display:flex;align-items:center;gap:6px}
 .ink-acct-head .ink-row-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ink-tip-anchor{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:default;outline:none;border-radius:50%}
-.ink-tip-anchor:hover,.ink-tip-anchor:focus-visible{color:var(--dsw-alias-label-primary)}
-.ink-tip-pop{position:fixed;z-index:2000;transform:translate(-50%,calc(-100% - 6px));max-width:260px;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font-size:12px;line-height:18px;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none;white-space:normal;text-align:left}
+.ink-tip-anchor{display:inline-flex;align-items:center;flex:0 0 auto}
+.ink-tip-pop{position:fixed;z-index:100;box-sizing:border-box;transform:translateY(-50%);max-width:min(50vw,calc(100vw - 24px));padding:3px 7px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-tooltip-bg,#2a3040);color:var(--dsw-alias-tooltip-label,#fff);font-size:13px;line-height:20px;white-space:pre-line;overflow-wrap:break-word;pointer-events:none}
+.ink-tip-pop[data-side=left]{transform:translate(-100%,-50%)}
+.ink-help-btn{border:.5px solid var(--dsw-alias-border-l3);box-sizing:border-box;width:16px;height:16px;padding:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:15px;text-align:center;cursor:help}
+.ink-help-btn:hover,.ink-help-btn:focus-visible{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-tertiary)}
 .ink-key-mask{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}
 .ink-key-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer}
-.ink-key-icon:hover{color:var(--dsw-alias-label-primary)}
+.ink-key-icon:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
 .ink-key-block{display:flex;flex-direction:column;gap:6px;width:100%}
 .ink-key-input-wrap{position:relative;flex:1 1 220px;min-width:0;display:flex}
 .ink-key-input{box-sizing:border-box;width:100%;height:36px;padding:0 38px 0 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px}
@@ -477,9 +479,10 @@ window.__ModuleLoader__.load({
 .ink-clickable-active td{background:var(--dsw-alias-bg-layer-2)}
 .ink-clickable-active td:first-child{box-shadow:inset 2px 0 0 var(--dsw-alias-label-primary)}
 .ink-drawer-busy{font-size:11px;color:var(--dsw-alias-label-secondary)}
-.ink-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;margin-left:4px;border:none;border-radius:var(--dsw-radius-md,6px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit}
-.ink-icon-btn:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.ink-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;margin-left:4px;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer;font:inherit}
+.ink-icon-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
 .ink-icon-btn:disabled{opacity:.45;cursor:default}
+.ink-icon-btn-danger:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover-danger,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-state-error-primary)}
 .ink-icon-btn-busy svg{animation:ink-spin .9s linear infinite}
 @keyframes ink-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ink-icon-btn-busy svg{animation:none}}
@@ -666,89 +669,46 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** 问号图标（账号信息提示的锚点）。 */
-    function helpIcon() {
-      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('circle', { cx: 8, cy: 8, r: 6.4, stroke: 'currentColor', 'stroke-width': 1.3 }),
-        h('path', { d: 'M6.2 6.1a1.85 1.85 0 1 1 2.75 1.62c-.6.32-.95.7-.95 1.3', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round' }),
-        h('circle', { cx: 8, cy: 11.4, r: 0.75, fill: 'currentColor' }),
-      )
+    /** DSH 全局图标雪碧图里的一枚图标（与模型设置的密钥字段同一套图标）。 */
+    function dshIcon(id, size) {
+      return h('svg', { width: size, height: size, 'data-icon': id, 'aria-hidden': true },
+        h('use', { href: '#' + id }))
     }
 
-    /** 监视器图标：眼睛睁开＝在左侧栏显示，划掉＝隐藏。 */
-    function monitorEyeIcon(visible) {
-      return h('svg', {
-        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-        'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true,
-      },
-        h('rect', { x: 1.6, y: 2.2, width: 12.8, height: 8.8, rx: 1.6 }),
-        h('path', { d: 'M5.5 13.8h5M8 11v2.8' }),
-        h('path', { d: 'M4.4 6.6c.75-1.15 2.1-1.9 3.6-1.9s2.85.75 3.6 1.9c-.75 1.15-2.1 1.9-3.6 1.9S5.15 7.75 4.4 6.6Z' }),
-        visible
-          ? h('circle', { cx: 8, cy: 6.6, r: 0.9, fill: 'currentColor', stroke: 'none' })
-          : h('path', { d: 'M4.2 4.4l7.6 4.4' }),
-      )
-    }
-
-    /** 垃圾桶图标（删除账号）。 */
-    function trashIcon() {
-      return h('svg', {
-        width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-        'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': true,
-      },
-        h('path', { d: 'M2.5 4.2h11M6 4.2V2.8h4v1.4M4 4.2l.6 8.6a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8.6M6.6 7v4M9.4 7v4' }),
-      )
-    }
-
-    /** 悬停提示：浮层用 fixed 定位在锚点上方，不会被设置弹窗的滚动容器裁掉。 */
-    function HoverTip({ tip, children }) {
+    /**
+     * 悬停提示，视觉与 DSH 的 Tooltip 一致（tooltip 背景/文字色、13px/20px、
+     * 3px 7px 内边距、radius-sm），默认放在锚点右侧，空间不够时改到左侧。
+     */
+    function HoverTip({ tip, children, side = 'right' }) {
       const [at, setAt] = React.useState(null)
       const show = (event) => {
         const rect = event.currentTarget.getBoundingClientRect()
-        const half = 130
+        const right = side === 'right' && rect.right + 200 <= window.innerWidth
         setAt({
-          left: Math.min(Math.max(rect.left + rect.width / 2, half), Math.max(half, window.innerWidth - half)),
-          top: rect.top,
+          left: right ? rect.right + 8 : rect.left - 8,
+          top: rect.top + rect.height / 2,
+          side: right ? 'right' : 'left',
         })
       }
       const hide = () => setAt(null)
       return h('span', {
         className: 'ink-tip-anchor',
         onMouseEnter: show, onMouseLeave: hide, onFocus: show, onBlur: hide,
-        tabIndex: 0, 'aria-label': tip,
       },
         children,
         at === null
           ? null
-          : h('span', { className: 'ink-tip-pop', role: 'tooltip', style: { left: at.left + 'px', top: at.top + 'px' } }, tip),
-      )
-    }
-
-    /** 编辑图标：与 DSH 模型设置里密钥字段的「更换」按钮同款（方框 + 铅笔）。 */
-    function editIcon() {
-      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-        h('rect', { x: 2.2, y: 2.2, width: 11.6, height: 11.6, rx: 2.4, stroke: 'currentColor', 'stroke-width': 1.3 }),
-        h('path', { d: 'M5.2 10.8l.5-2.1 4.3-4.3a1 1 0 0 1 1.4 0l.2.2a1 1 0 0 1 0 1.4l-4.3 4.3-2.1.5Z', fill: 'currentColor' }),
-      )
-    }
-
-    /** 眼睛图标：显示/隐藏正在输入的密钥。 */
-    function eyeIcon(revealed) {
-      return h('svg', {
-        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
-        'stroke-width': 1.3, 'stroke-linecap': 'round', 'aria-hidden': true,
-      },
-        h('path', { d: 'M1.5 8C2.9 5.25 5.25 3.5 8 3.5s5.1 1.75 6.5 4.5C13.1 10.75 10.75 12.5 8 12.5S2.9 10.75 1.5 8Z' }),
-        revealed
-          ? h('path', { d: 'M2.5 2.5l11 11' })
-          : h('path', { d: 'M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z' }),
-      )
+          : h('span', {
+            className: 'ink-tip-pop', role: 'tooltip', 'data-side': at.side,
+            style: { left: at.left + 'px', top: at.top + 'px' },
+          }, tip))
     }
 
     /**
      * uaa-token 字段：和 DSH 模型设置的 API 密钥字段一样——已配置时只显示一段
-     * 掩码（`eyJhbGci••••xxxx`）加一个编辑图标；点图标变成输入框（占位「输入新的
-     * uaa-token」），输入后回车或点「保存并同步」。未配置时直接显示输入框。
+     * 掩码（`eyJ0eXBl••••zIIA`）加一个编辑图标；点图标变成输入框（占位「输入新的
+     * uaa-token」），没有保存/取消按钮：回车或失焦保存（空内容失焦即取消），Esc
+     * 取消；输入时右侧显示/隐藏眼睛。未配置时直接显示输入框。
      */
     function KeyField({ account, credential, onSaved }) {
       const configured = credential?.configured === true
@@ -760,9 +720,9 @@ window.__ModuleLoader__.load({
 
       const showInput = editing || !configured
 
-      const submit = async () => {
+      const save = async () => {
         const value = token.trim()
-        if (value === '') return
+        if (value === '' || busy) return
         setBusy(true)
         setError(null)
         try {
@@ -786,18 +746,26 @@ window.__ModuleLoader__.load({
 
       if (!showInput) {
         return h('div', { className: 'ink-key-field' },
-          h('span', { className: 'ink-key-mask', title: 'uaa-token 已配置' },
-            credential.masked || '••••••••'),
-          h('button', {
-            className: 'ink-key-icon', type: 'button',
-            title: '更换 uaa-token', 'aria-label': '更换 uaa-token',
-            onClick: () => setEditing(true),
-          }, editIcon()),
+          h('span', { className: 'ink-key-mask' }, credential.masked || '••••••••'),
+          h(HoverTip, { tip: '更换 uaa-token' },
+            h('button', {
+              className: 'ink-key-icon', type: 'button',
+              'aria-label': '更换 uaa-token',
+              onClick: () => setEditing(true),
+            }, dshIcon('dsw-icon-edit-outline-regular', 14))),
         )
       }
 
       return h('div', { className: 'ink-key-block' },
-        h('div', { className: 'ink-key-field' },
+        h('div', {
+          className: 'ink-key-field',
+          onBlur: (event) => {
+            if (busy) return
+            if (event.currentTarget.contains(event.relatedTarget)) return
+            if (token.trim() !== '') void save()
+            else cancel()
+          },
+        },
           h('div', { className: 'ink-key-input-wrap' },
             h('input', {
               className: 'ink-key-input',
@@ -809,8 +777,16 @@ window.__ModuleLoader__.load({
               value: token,
               onChange: (event) => setToken(event.target.value),
               onKeyDown: (event) => {
-                if (event.key === 'Enter') void submit()
-                if (event.key === 'Escape' && configured) cancel()
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void save()
+                }
+                if (event.key === 'Escape') {
+                  // 不让 Esc 冒泡到设置弹窗（否则会把整个设置关掉）。
+                  event.stopPropagation()
+                  cancel()
+                }
               },
             }),
             token === ''
@@ -822,21 +798,15 @@ window.__ModuleLoader__.load({
                 'aria-pressed': revealed,
                 onMouseDown: (event) => event.preventDefault(),
                 onClick: () => setRevealed((value) => !value),
-              }, eyeIcon(revealed)),
+              }, dshIcon(revealed ? 'dsw-icon-eye-off-outline-regular' : 'dsw-icon-eye-outline-regular', 16)),
           ),
-          h('button', {
-            className: 'ink-set-btn', type: 'button',
-            disabled: busy || token.trim() === '',
-            onClick: () => void submit(),
-          }, busy ? '保存中…' : '保存并同步'),
-          configured
-            ? h('button', { className: 'ink-set-btn', type: 'button', onClick: cancel }, '取消')
-            : null,
         ),
-        configured
-          ? null
-          : h('div', { className: 'ink-sub' },
-            '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
+        h('div', { className: 'ink-sub' },
+          busy
+            ? '保存中…'
+            : configured
+              ? '回车或失焦保存；留空失焦或 Esc 取消'
+              : '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
         error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
       )
     }
@@ -2007,22 +1977,23 @@ window.__ModuleLoader__.load({
               h(HoverTip, {
                 tip: '凭据引用 · ' + account.tokenRef
                   + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ' · 未配置'),
-              }, helpIcon()),
+              }, h('button', { className: 'ink-help-btn', type: 'button', 'aria-label': '账号凭据信息' }, '?')),
               h('span', { className: 'ink-grow' }),
-              h('button', {
+              h(HoverTip, {
+                tip: account.sidebar !== false ? '左侧栏显示中 · 点击隐藏' : '左侧栏已隐藏 · 点击显示',
+              }, h('button', {
                 className: 'ink-icon-btn', type: 'button',
-                title: account.sidebar !== false ? '左侧栏显示中 · 点击隐藏' : '左侧栏已隐藏 · 点击显示',
                 'aria-label': account.sidebar !== false ? '在左侧栏隐藏此账号' : '在左侧栏显示此账号',
                 'aria-pressed': account.sidebar !== false,
                 onClick: () => void toggleSidebar(account),
-              }, monitorEyeIcon(account.sidebar !== false)),
+              }, dshIcon(account.sidebar !== false ? 'dsw-icon-eye-outline-regular' : 'dsw-icon-eye-off-outline-regular', 16))),
               account.id === 'default'
                 ? null
-                : h('button', {
-                  className: 'ink-icon-btn', type: 'button',
-                  title: '删除账号', 'aria-label': '删除账号',
+                : h(HoverTip, { tip: '删除账号' }, h('button', {
+                  className: 'ink-icon-btn ink-icon-btn-danger', type: 'button',
+                  'aria-label': '删除账号',
                   onClick: () => void removeAccount(account),
-                }, trashIcon()),
+                }, dshIcon('dsw-icon-trash-outline-regular', 14))),
             ),
             h(KeyField, {
               key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
