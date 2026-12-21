@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.2
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.3
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,6 +153,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-alpha.3` — 模型颜色统一：趋势图、环形图、吞吐量条和统计表里同一个模型用同一个颜色（以「模型用量分布」表按墨点排序的配色为基准），修掉吞吐量条按自身速度排名取色、同一模型换个位置就换颜色的问题。
 - `0.2.0-alpha.2` — 账号的 uaa-token 字段改为与 DSH 模型设置的 API 密钥字段一致的展示与交互：已配置时显示掩码（前 8 位 + 圆点 + 后 4 位，绝不下发完整 token）加编辑图标，点开切换为输入框（占位「输入新的 uaa-token」，带显示/隐藏切换），回车或「保存并同步」。
 - `0.2.0-alpha.1` — 多账号：`bin/sync.mjs` 同步所有已配账号（新增 `--account`）；主面板页头下拉框切换账号；「设置 → 端砚墨点」管理账号（添加/删除、更换 token、是否显示在左侧栏），左侧栏按账号各显示一块。账号注册表存 `<dataDir>/accounts.json`，非默认账号镜像在 `<dataDir>/accounts/<id>/`；原有单账号安装自动成为「主账号」，无需迁移。
 - `0.1.0-beta.2` — 主面板的 TPM/RPM 图跟随大时间窗口，去掉独立的 30 分钟/1 小时/6 小时切换：24 小时按 15 分钟、48 小时按 30 分钟分桶，更长窗口按天分桶，每格仍取区间内最忙的一分钟。
