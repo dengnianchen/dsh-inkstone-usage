@@ -782,7 +782,7 @@ window.__ModuleLoader__.load({
      * makes the day total readable at a glance: the top edge is the sum.
      * @param {{dates: string[], series: Array<{model: string, values: number[]}>, total: number}} data - timeline.
      */
-    function AreaChart({ data }) {
+    function AreaChart({ data, colors: modelColors }) {
       const dates = data.dates ?? []
       const series = data.series ?? []
       if (dates.length === 0 || series.length === 0) {
@@ -859,7 +859,7 @@ window.__ModuleLoader__.load({
         : null))
 
       // 累计高度：第 i 层画在 cum[i] 与 cum[i+1] 之间
-      const colors = ordered.map((_, index) => SERIES_COLORS[index % SERIES_COLORS.length])
+      const colors = ordered.map((row, index) => colorOf(modelColors, row.model, index))
       const cumulative = new Array(dates.length).fill(0)
       const layers = []
       const strokes = []
@@ -923,16 +923,16 @@ window.__ModuleLoader__.load({
 
     /**
      * Donut chart for the model mix, with the sub-2% tail folded into 其他.
-     * @param {{items: Array<{model: string, credits: number}>}} props - ranked rows.
+     * @param {{items: Array<{model: string, credits: number}>, colors?: Map<string, string>}} props - ranked rows and the shared model palette.
      */
-    function Donut({ items }) {
+    function Donut({ items, colors: modelColors }) {
       const total = items.reduce((sum, row) => sum + (row.credits ?? 0), 0)
       if (total <= 0) return h('div', { className: 'ink-empty-hint' }, '暂无数据')
       const threshold = total * 0.02
       const main = items.filter((row) => (row.credits ?? 0) >= threshold)
       const rest = items.filter((row) => (row.credits ?? 0) < threshold)
       const slices = [
-        ...main.map((row, index) => ({ label: row.model, value: row.credits ?? 0, color: SERIES_COLORS[index % SERIES_COLORS.length] })),
+        ...main.map((row) => ({ label: row.model, value: row.credits ?? 0, color: colorOf(modelColors, row.model, items.indexOf(row)) })),
         ...(rest.length === 0
           ? []
           : [{ label: '其他', value: rest.reduce((sum, row) => sum + (row.credits ?? 0), 0), color: '#9aa4b2' }]),
@@ -1203,9 +1203,9 @@ window.__ModuleLoader__.load({
      *
      * Mirrors the console's second chart beside the pie: the pie answers "who
      * spent the most", this answers "who answered the fastest".
-     * @param {{items: Array<{model: string, tokensPerSecond: number|null}>}} props - model aggregates.
+     * @param {{items: Array<{model: string, tokensPerSecond: number|null}>, colors?: Map<string, string>}} props - model aggregates and the shared model palette.
      */
-    function ThroughputBars({ items }) {
+    function ThroughputBars({ items, colors: modelColors }) {
       const rows = [...items]
         .filter((row) => Number.isFinite(row.tokensPerSecond))
         .sort((a, b) => b.tokensPerSecond - a.tokensPerSecond)
@@ -1220,7 +1220,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ink-bars-head' },
             h('span', {
               className: 'ink-legend-dot',
-              style: { background: SERIES_COLORS[index % SERIES_COLORS.length], flex: '0 0 auto' },
+              style: { background: colorOf(modelColors, row.model, items.indexOf(row)), flex: '0 0 auto' },
             }),
             h('span', { className: 'ink-bars-name', title: row.model }, row.model),
             h('span', { className: 'ink-grow' }),
@@ -1232,7 +1232,7 @@ window.__ModuleLoader__.load({
               className: 'ink-bars-fill',
               style: {
                 width: Math.max(2, (row.tokensPerSecond / max) * 100) + '%',
-                background: SERIES_COLORS[index % SERIES_COLORS.length],
+                background: colorOf(modelColors, row.model, items.indexOf(row)),
               },
             })),
         )),
@@ -1245,6 +1245,17 @@ window.__ModuleLoader__.load({
 
     /** Series palette: readable on both themes, no theme token needed. */
     const SERIES_COLORS = ['#2f6fb2', '#e0851f', '#2f9e6f', '#8b5cf6', '#d94a4a', '#0f9fae', '#b8860b', '#c1568a']
+
+    /**
+     * 同一个模型在所有图里一个颜色：以「模型用量分布」表（按墨点从高到低）的
+     * 顺序为基准，趋势图、环形图、吞吐量条和表格都查这张表；表里没有的模型
+     * 才按各自的出现顺序取下一个没用过的颜色。
+     */
+    function colorOf(colors, model, index) {
+      const known = colors?.get?.(model)
+      if (known !== undefined) return known
+      return SERIES_COLORS[((colors?.size ?? 0) + index) % SERIES_COLORS.length]
+    }
 
     /** Sidebar entry glyph: the ink drop inside a usage ring, 16px. */
     /** 齿轮图标，用于打开设置。 */
@@ -2121,6 +2132,16 @@ window.__ModuleLoader__.load({
       // log table are server-side reads, so they follow the chosen span/filter.
       const timeline = useSeries(span, reload, activeId)
       const modelStats = useModelStats(span, reload, activeId)
+      // 模型颜色按「模型用量分布」表的顺序分配一次，各图表共用，避免吞吐量条按
+      // 自己的排名上色导致同一个模型换个位置就换了颜色。
+      const modelColors = React.useMemo(() => {
+        const map = new Map()
+        for (const row of modelStats.data?.models ?? []) {
+          if (row.model === null || row.model === undefined || map.has(row.model)) continue
+          map.set(row.model, SERIES_COLORS[map.size % SERIES_COLORS.length])
+        }
+        return map
+      }, [modelStats.data])
       const [detailId, setDetailId] = React.useState(null)
       // TPM/RPM 跟随大时间窗口与它的分辨率，不再有独立的时间窗开关。
       const rates = useRates('span=' + span, snapshot?.state?.lastSync?.at ?? reload, activeId)
@@ -2250,7 +2271,7 @@ window.__ModuleLoader__.load({
               ? h('div', { className: 'ink-empty-hint' }, '载入中…')
               : timeline.error
                 ? h('div', { className: 'ink-empty-hint ink-err' }, timeline.error)
-                : h(AreaChart, { data: timeline.data ?? { dates: [], series: [] } }),
+                : h(AreaChart, { data: timeline.data ?? { dates: [], series: [] }, colors: modelColors }),
           ),
 
           h('div', { className: 'ink-dash-section' },
@@ -2271,10 +2292,10 @@ window.__ModuleLoader__.load({
                   ? h('div', { className: 'ink-empty-hint' }, '暂无数据')
                   : h('div', null,
                     h('div', { className: 'ink-dash-2col' },
-                      h(Donut, { items: modelStats.data.models }),
+                      h(Donut, { items: modelStats.data.models, colors: modelColors }),
                       h('div', null,
                         h('div', { className: 'ink-dash-meta', style: { marginBottom: '10px' } }, '吞吐量（输出 token / 耗时）'),
-                        h(ThroughputBars, { items: modelStats.data.models }),
+                        h(ThroughputBars, { items: modelStats.data.models, colors: modelColors }),
                       ),
                     ),
                     h('table', { className: 'ink-table', style: { marginTop: '14px' } },
@@ -2296,7 +2317,7 @@ window.__ModuleLoader__.load({
                                 className: 'ink-legend-dot',
                                 style: {
                                   display: 'inline-block', marginRight: '6px',
-                                  background: SERIES_COLORS[index % SERIES_COLORS.length],
+                                  background: colorOf(modelColors, row.model, index),
                                 },
                               }),
                               row.model),
