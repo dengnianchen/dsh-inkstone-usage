@@ -512,7 +512,8 @@ window.__ModuleLoader__.load({
 .ink-side-tool:disabled{opacity:.45;cursor:default}
 .ink-side-tool-busy svg{animation:ink-spin .9s linear infinite}
 .ink-side-main{display:flex;align-items:center;gap:10px}
-.ink-ring{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:0 0 58px;width:58px;padding:2px 0;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.ink-ring{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;flex:0 0 58px;width:58px;padding:0;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.ink-ring svg{display:block}
 .ink-ring:hover .ink-ring-num{fill:var(--dsw-alias-brand-primary)}
 .ink-ring-num{font-family:inherit;font-size:13px;font-weight:670;letter-spacing:-.02em}
 .ink-ring-name{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;line-height:12px;color:var(--dsw-alias-label-secondary)}
@@ -1566,7 +1567,9 @@ window.__ModuleLoader__.load({
         : tone === '-warn' ? 'var(--dsw-alias-state-warn-primary)'
           : 'var(--dsw-alias-brand-primary)'
       return h('svg', {
-        width: size, height: size, viewBox: '0 0 64 64', role: 'img',
+        // 裁剪掉上下多余的留白（缺口在正下方，原本 svg 底部空了一大截），
+        // 这样环和下方账号名之间可以贴得更近。
+        width: size, height: Math.round(size * 54 / 64), viewBox: '0 2 64 54', role: 'img',
         'aria-label': '剩余墨点占比 ' + (ratio === null ? '未知' : ratio.toFixed(0) + '%'),
         style: { color: 'var(--dsw-alias-label-secondary)' },
       },
@@ -1585,7 +1588,7 @@ window.__ModuleLoader__.load({
         h('text', {
           x: 32, y: 32, className: 'ink-ring-num', 'text-anchor': 'middle',
           'dominant-baseline': 'central', fill: 'currentColor',
-          style: { fontSize: Math.round(size * 0.22) + 'px' },
+          style: { fontSize: Math.round(size * 0.24) + 'px' },
         }, label),
       )
     }
@@ -1705,7 +1708,7 @@ window.__ModuleLoader__.load({
             ? ' · 剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total))
             : ' · 墨点未配置') + ' · 打开看板',
         },
-          h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio), size: 46 }),
+          h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio), size: 54 }),
           h('span', { className: 'ink-ring-name', title: account.name }, account.name),
         ),
         credential.configured !== true
