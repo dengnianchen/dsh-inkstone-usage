@@ -402,18 +402,20 @@ window.__ModuleLoader__.load({
 .ink-key-field{display:flex;align-items:center;gap:8px;min-height:36px;width:100%}
 .ink-acct{padding:16px 0 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-acct-head{display:flex;align-items:center;gap:6px}
-.ink-acct-head .ink-row-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ink-acct-head .ink-row-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;font-weight:500}
+.ink-add-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-width:180px;height:44px;margin-top:12px;padding:0 14px;border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-xl,12px);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px;cursor:pointer}
+.ink-add-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
 .ink-tip-anchor{display:inline-flex;align-items:center;flex:0 0 auto}
 .ink-tip-pop{position:fixed;z-index:100;box-sizing:border-box;transform:translateY(-50%);max-width:min(50vw,calc(100vw - 24px));padding:3px 7px;border-radius:var(--dsw-radius-sm,6px);background:var(--dsw-alias-tooltip-bg,#2a3040);color:var(--dsw-alias-tooltip-label,#fff);font-size:13px;line-height:20px;white-space:pre-line;overflow-wrap:break-word;pointer-events:none}
 .ink-tip-pop[data-side=left]{transform:translate(-100%,-50%)}
 .ink-help-btn{border:.5px solid var(--dsw-alias-border-l3);box-sizing:border-box;width:16px;height:16px;padding:0;border-radius:50%;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:15px;text-align:center;cursor:help}
 .ink-help-btn:hover,.ink-help-btn:focus-visible{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-label-tertiary)}
-.ink-key-mask{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}
+.ink-key-mask{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px}
 .ink-key-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer}
 .ink-key-icon:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary)}
 .ink-key-block{display:flex;flex-direction:column;gap:6px;width:100%}
 .ink-key-input-wrap{position:relative;flex:1 1 220px;min-width:0;display:flex}
-.ink-key-input{box-sizing:border-box;width:100%;height:36px;padding:0 38px 0 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px}
+.ink-key-input{box-sizing:border-box;width:100%;height:36px;padding:0 38px 0 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px}
 .ink-key-input::placeholder{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
 .ink-key-input:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-border-l3))}
 .ink-key-eye{position:absolute;right:1px;top:1px;bottom:1px;display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0;border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
@@ -801,12 +803,11 @@ window.__ModuleLoader__.load({
               }, dshIcon(revealed ? 'dsw-icon-eye-off-outline-regular' : 'dsw-icon-eye-outline-regular', 16)),
           ),
         ),
-        h('div', { className: 'ink-sub' },
-          busy
-            ? '保存中…'
-            : configured
-              ? '回车或失焦保存；留空失焦或 Esc 取消'
-              : '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
+        busy ? h('div', { className: 'ink-sub' }, '保存中…') : null,
+        configured
+          ? null
+          : h('div', { className: 'ink-sub' },
+            '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
         error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
       )
     }
@@ -2010,11 +2011,10 @@ window.__ModuleLoader__.load({
                   await refreshAccounts()
                 },
               }))
-            : h(SettingRow, {
-              title: '添加账号',
-              description: '新账号有自己的 token 与本地镜像；保存后立即同步',
-              last: true,
-            }, h('button', { className: 'ink-set-btn', type: 'button', onClick: () => setAdding(true) }, '添加')),
+            : h('button', {
+              className: 'ink-add-btn', type: 'button',
+              onClick: () => setAdding(true),
+            }, dshIcon('dsw-icon-plus-outline-regular', 16), '添加账号'),
         ),
 
         h('div', { className: 'ink-set-section' },
