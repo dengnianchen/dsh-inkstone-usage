@@ -10,6 +10,12 @@
  * and the same account is used from other machines. The mirror is fed by the
  * platform and shared by every reader.
  *
+ * Multi-account: the registry in `dataDir/accounts.json` (see lib/accounts.mjs)
+ * lists every watched account; each gets its own sync engine, mirror directory
+ * and credential reference. The original single account is `default` and keeps
+ * using `dataDir` itself. Every route accepts `?account=<id>` (default: the
+ * first account) and `/accounts` manages the registry.
+ *
  * Two scheduling modes (`config.schedule`):
  *   host  — in-process timers (default): 60s balance, 5min summary/logs.
  *   cron  — one sync on activation, then the system cron runs
@@ -19,6 +25,14 @@
 
 import { fileURLToPath } from 'node:url'
 import { createEngine, InkstoneError, resolveConfig } from './lib/sync.mjs'
+import {
+  DEFAULT_ACCOUNT_ID,
+  accountConfigOf,
+  newAccountId,
+  nextTokenRef,
+  readAccounts,
+  writeAccounts,
+} from './lib/accounts.mjs'
 
 /** Route prefix owned by this plugin. Registered as one HTTP prefix route. */
 const ROUTE_PREFIX = '/dsh-inkstone-usage'
@@ -32,15 +46,15 @@ export function apply(ctx, rawConfig) {
   const config = resolveConfig(rawConfig)
 
   /**
-   * Resolve the uaa-token through the DSH credential store, falling back to the
-   * environment variable of the same name. Resolution is per request, so a
-   * rotated token applies to the next poll without a restart.
+   * Resolve a credential reference through the DSH credential store, falling
+   * back to the environment variable of the same name. Resolution is per
+   * request, so a rotated token applies to the next poll without a restart.
    */
-  async function tokenOf() {
+  async function tokenOfRef(ref) {
     const credentials = ctx.get('credentials')
     if (credentials !== undefined) {
       try {
-        const resolved = await credentials.resolve(config.tokenRef)
+        const resolved = await credentials.resolve(ref)
         if (resolved !== undefined && typeof resolved.value === 'string' && resolved.value !== '') {
           return resolved.value
         }
@@ -48,20 +62,20 @@ export function apply(ctx, rawConfig) {
         // A half-loaded store throws; the environment may still answer.
       }
     }
-    const ambient = process.env[config.tokenRef]
+    const ambient = process.env[ref]
     return typeof ambient === 'string' && ambient !== '' ? ambient : undefined
   }
 
   /**
-   * Describe the credential for the page without exposing it.
+   * Describe a credential for the page without exposing it.
    * `credentials.describe()` also returns a `masked` preview that is a real
    * slice of the token, so only the boolean facts are forwarded.
    */
-  async function describeCredential() {
+  async function describeCredentialRef(ref) {
     const credentials = ctx.get('credentials')
     if (credentials !== undefined) {
       try {
-        const info = await credentials.describe(config.tokenRef)
+        const info = await credentials.describe(ref)
         return {
           configured: info.configured === true,
           ...(info.source === undefined ? {} : { source: info.source }),
@@ -71,11 +85,48 @@ export function apply(ctx, rawConfig) {
         // Fall through to the environment probe.
       }
     }
-    const ambient = await tokenOf()
+    const ambient = await tokenOfRef(ref)
     return { configured: ambient !== undefined, source: ambient === undefined ? undefined : 'environment', writable: false }
   }
 
-  const engine = createEngine({ config, tokenOf, describeCredential })
+  /** account.id → { account, engine, loaded } */
+  const engines = new Map()
+
+  /** Create (once) and load the sync engine for one account. */
+  async function engineOf(account) {
+    let record = engines.get(account.id)
+    if (record === undefined) {
+      const engine = createEngine({
+        config: accountConfigOf(config, account),
+        tokenOf: () => tokenOfRef(account.tokenRef),
+        describeCredential: () => describeCredentialRef(account.tokenRef),
+      })
+      record = { account, engine, loaded: false }
+      engines.set(account.id, record)
+    } else {
+      record.account = account
+    }
+    if (!record.loaded) {
+      if (record.loading === undefined) {
+        record.loading = record.engine.load()
+          .then(() => { record.loaded = true })
+          .finally(() => { record.loading = undefined })
+      }
+      await record.loading
+    }
+    return record
+  }
+
+  /** Account list for the page: registry facts plus credential status. */
+  async function describeAccounts(accounts) {
+    return Promise.all(accounts.map(async (account) => ({
+      id: account.id,
+      name: account.name,
+      tokenRef: account.tokenRef,
+      sidebar: account.sidebar,
+      ...(await describeCredentialRef(account.tokenRef)),
+    })))
+  }
 
   // ── HTTP routes ───────────────────────────────────────────────────────────
 
@@ -107,7 +158,7 @@ export function apply(ctx, rawConfig) {
   // lives beside this module rather than under the data directory.
   const packageDir = fileURLToPath(new URL('.', import.meta.url)).replace(/\/+$/, '')
 
-  const publicConfig = () => ({
+  const publicConfig = (account) => ({
     baseUrl: config.baseUrl,
     packageDir,
     refreshMs: config.refreshMs,
@@ -115,9 +166,12 @@ export function apply(ctx, rawConfig) {
     historyDays: config.historyDays,
     enabled: config.enabled,
     schedule: config.schedule,
-    tokenRef: config.tokenRef,
-    dataDir: config.dataDir,
+    tokenRef: account.tokenRef,
+    dataDir: accountConfigOf(config, account).dataDir,
   })
+
+  /** Account-scoped routes: everything that reads or writes one mirror. */
+  const SCOPED = new Set(['state', 'sync', 'series', 'models', 'request', 'rates', 'logs', 'credential'])
 
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
@@ -127,87 +181,178 @@ export function apply(ctx, rawConfig) {
       // （connection 服务的 requestRejection 已移除），这里不再重复校验来源。
       const url = new URL(req.url ?? '/', 'http://dsh.invalid')
       const action = url.pathname.slice(ROUTE_PREFIX.length).replace(/^\//, '')
+      const method = req.method ?? 'GET'
 
       try {
-        if (action === 'state' && (req.method === 'GET' || req.method === 'HEAD')) {
-          // System cron may have written a newer mirror than this process has.
-          await engine.reloadIfChanged()
-          sendJson(res, 200, { ok: true, ready: engine.ready, config: publicConfig(), state: engine.state })
+        // ── account registry ─────────────────────────────────────────────
+        if (action === 'accounts' && (method === 'GET' || method === 'HEAD')) {
+          const accounts = await readAccounts(config)
+          sendJson(res, 200, { ok: true, accounts: await describeAccounts(accounts) })
           return
         }
-        if (action === 'sync' && req.method === 'POST') {
-          const next = await engine.synchronize({ full: true })
-          sendJson(res, 200, { ok: true, state: next })
-          return
-        }
-        // Dashboard reads that must not be precomputed: the day span and the
-        // log filters are chosen by whoever is looking at the page.
-        // Dashboard reads hit the local mirror only; `synchronize()` owns the network.
-        if (action === 'series' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
-          const series = await engine.fetchSeries(span)
-          sendJson(res, 200, { ok: true, series })
-          return
-        }
-        if (action === 'models' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
-          const stats = await engine.fetchModelStats(span)
-          sendJson(res, 200, { ok: true, stats })
-          return
-        }
-        if (action === 'request' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const detail = await engine.fetchRequestDetail(url.searchParams.get('id') ?? '')
-          sendJson(res, 200, { ok: true, detail })
-          return
-        }
-        if (action === 'rates' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const rates = await engine.fetchRates({
-            span: url.searchParams.get('span') ?? undefined,
-            minutes: url.searchParams.get('minutes') ?? undefined,
-            bucketMinutes: url.searchParams.get('bucketMinutes') ?? undefined,
-          })
-          sendJson(res, 200, { ok: true, rates })
-          return
-        }
-        if (action === 'logs' && (req.method === 'GET' || req.method === 'HEAD')) {
-          const logs = await engine.fetchLogs({
-            page: url.searchParams.get('page') ?? undefined,
-            pageSize: url.searchParams.get('pageSize') ?? undefined,
-            model: url.searchParams.get('model') ?? undefined,
-            status: url.searchParams.get('status') ?? undefined,
-            span: url.searchParams.get('span') ?? url.searchParams.get('days') ?? undefined,
-          })
-          sendJson(res, 200, { ok: true, logs })
-          return
-        }
-        if (action === 'credential') {
+        if (action === 'accounts' && method === 'POST') {
+          const accounts = await readAccounts(config)
+          const body = await readJson(req)
+          const name = typeof body.name === 'string' ? body.name.trim() : ''
+          const token = typeof body.token === 'string' ? body.token.trim() : ''
+          if (name === '') throw new InkstoneError('http', '账号名称不能为空')
+          if (token === '') throw new InkstoneError('http', 'token 不能为空')
           const credentials = ctx.get('credentials')
-          if (req.method === 'GET' || req.method === 'HEAD') {
-            sendJson(res, 200, { ok: true, credential: await describeCredential() })
-            return
-          }
           if (credentials === undefined) {
-            sendJson(res, 501, { ok: false, error: 'no-credential-service', message: '当前部署没有凭据服务，请改用环境变量 ' + config.tokenRef })
+            throw new InkstoneError('http', '当前部署没有凭据服务，无法保存 token')
+          }
+          const account = { id: newAccountId(), name, tokenRef: nextTokenRef(accounts), sidebar: true }
+          await credentials.set(account.tokenRef, token)
+          const next = [...accounts, account]
+          await writeAccounts(config, next)
+          const record = await engineOf(account)
+          await record.engine.synchronize({ full: true }).catch(() => {})
+          sendJson(res, 200, {
+            ok: true,
+            account: { id: account.id, name: account.name, tokenRef: account.tokenRef, sidebar: account.sidebar },
+            accounts: await describeAccounts(next),
+          })
+          return
+        }
+        if (action.startsWith('accounts/')) {
+          const id = decodeURIComponent(action.slice('accounts/'.length))
+          const accounts = await readAccounts(config)
+          const target = accounts.find((account) => account.id === id)
+          if (target === undefined) {
+            sendJson(res, 404, { ok: false, error: 'not-found', message: '账号不存在' })
             return
           }
-          if (req.method === 'PUT') {
+          if (method === 'POST' || method === 'PATCH' || method === 'PUT') {
             const body = await readJson(req)
-            const token = typeof body.token === 'string' ? body.token.trim() : ''
-            if (token === '') {
-              sendJson(res, 400, { ok: false, error: 'empty-token', message: 'token 不能为空' })
+            const next = { ...target }
+            if (typeof body.name === 'string' && body.name.trim() !== '') next.name = body.name.trim()
+            if (typeof body.sidebar === 'boolean') next.sidebar = body.sidebar
+            const updated = accounts.map((account) => (account.id === id ? next : account))
+            await writeAccounts(config, updated)
+            const record = engines.get(id)
+            if (record !== undefined) record.account = next
+            sendJson(res, 200, { ok: true, account: next, accounts: await describeAccounts(updated) })
+            return
+          }
+          if (method === 'DELETE') {
+            if (id === DEFAULT_ACCOUNT_ID) {
+              sendJson(res, 400, { ok: false, error: 'http', message: '默认账号不能删除' })
               return
             }
-            await credentials.set(config.tokenRef, token)
-            const next = await engine.synchronize({ full: true })
-            sendJson(res, 200, { ok: true, credential: await describeCredential(), state: next })
+            const updated = accounts.filter((account) => account.id !== id)
+            await writeAccounts(config, updated)
+            engines.delete(id)
+            const credentials = ctx.get('credentials')
+            if (credentials !== undefined) {
+              try {
+                await credentials.unset(target.tokenRef)
+              } catch {
+                // The token may live in the environment; nothing to clean up.
+              }
+            }
+            sendJson(res, 200, { ok: true, accounts: await describeAccounts(updated) })
             return
           }
-          if (req.method === 'DELETE') {
-            await credentials.unset(config.tokenRef)
-            engine.state.credential = await describeCredential()
-            await engine.save()
-            sendJson(res, 200, { ok: true, credential: engine.state.credential })
+        }
+
+        if (SCOPED.has(action)) {
+          const accounts = await readAccounts(config)
+          const wanted = url.searchParams.get('account') ?? ''
+          const account = accounts.find((row) => row.id === wanted) ?? accounts[0]
+          const record = await engineOf(account)
+          const engine = record.engine
+          if (action === 'state' && (method === 'GET' || method === 'HEAD')) {
+            // System cron may have written a newer mirror than this process has.
+            await engine.reloadIfChanged()
+            sendJson(res, 200, {
+              ok: true,
+              ready: engine.ready,
+              config: publicConfig(account),
+              state: engine.state,
+              account: account.id,
+              accounts: await describeAccounts(accounts),
+            })
             return
+          }
+          if (action === 'sync' && method === 'POST') {
+            const next = await engine.synchronize({ full: true })
+            sendJson(res, 200, { ok: true, state: next, account: account.id })
+            return
+          }
+          // Dashboard reads that must not be precomputed: the day span and the
+          // log filters are chosen by whoever is looking at the page.
+          // Dashboard reads hit the local mirror only; `synchronize()` owns the network.
+          if (action === 'series' && (method === 'GET' || method === 'HEAD')) {
+            const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
+            const series = await engine.fetchSeries(span)
+            sendJson(res, 200, { ok: true, series, account: account.id })
+            return
+          }
+          if (action === 'models' && (method === 'GET' || method === 'HEAD')) {
+            const span = url.searchParams.get('span') ?? url.searchParams.get('days') ?? String(config.historyDays)
+            const stats = await engine.fetchModelStats(span)
+            sendJson(res, 200, { ok: true, stats, account: account.id })
+            return
+          }
+          if (action === 'request' && (method === 'GET' || method === 'HEAD')) {
+            const detail = await engine.fetchRequestDetail(url.searchParams.get('id') ?? '')
+            sendJson(res, 200, { ok: true, detail, account: account.id })
+            return
+          }
+          if (action === 'rates' && (method === 'GET' || method === 'HEAD')) {
+            const rates = await engine.fetchRates({
+              span: url.searchParams.get('span') ?? undefined,
+              minutes: url.searchParams.get('minutes') ?? undefined,
+              bucketMinutes: url.searchParams.get('bucketMinutes') ?? undefined,
+            })
+            sendJson(res, 200, { ok: true, rates, account: account.id })
+            return
+          }
+          if (action === 'logs' && (method === 'GET' || method === 'HEAD')) {
+            const logs = await engine.fetchLogs({
+              page: url.searchParams.get('page') ?? undefined,
+              pageSize: url.searchParams.get('pageSize') ?? undefined,
+              model: url.searchParams.get('model') ?? undefined,
+              status: url.searchParams.get('status') ?? undefined,
+              span: url.searchParams.get('span') ?? url.searchParams.get('days') ?? undefined,
+            })
+            sendJson(res, 200, { ok: true, logs, account: account.id })
+            return
+          }
+          if (action === 'credential') {
+            const credentials = ctx.get('credentials')
+            if (method === 'GET' || method === 'HEAD') {
+              sendJson(res, 200, { ok: true, credential: await describeCredentialRef(account.tokenRef), account: account.id })
+              return
+            }
+            if (credentials === undefined) {
+              sendJson(res, 501, { ok: false, error: 'no-credential-service', message: '当前部署没有凭据服务，请改用环境变量 ' + account.tokenRef })
+              return
+            }
+            if (method === 'PUT') {
+              const body = await readJson(req)
+              const token = typeof body.token === 'string' ? body.token.trim() : ''
+              if (token === '') {
+                sendJson(res, 400, { ok: false, error: 'empty-token', message: 'token 不能为空' })
+                return
+              }
+              await credentials.set(account.tokenRef, token)
+              const next = await engine.synchronize({ full: true })
+              sendJson(res, 200, {
+                ok: true,
+                credential: await describeCredentialRef(account.tokenRef),
+                state: next,
+                account: account.id,
+              })
+              return
+            }
+            if (method === 'DELETE') {
+              await credentials.unset(account.tokenRef)
+              engine.state.credential = await describeCredentialRef(account.tokenRef)
+              await engine.save()
+              sendJson(res, 200, { ok: true, credential: engine.state.credential, account: account.id })
+              return
+            }
           }
         }
         sendJson(res, 404, { ok: false, error: 'not-found', message: `未知接口 ${action}` })
@@ -225,46 +370,72 @@ export function apply(ctx, rawConfig) {
     let started = false
     const timers = []
 
+    /** Run one sync pass over every configured account. */
+    const syncAll = async (full, trigger) => {
+      const accounts = await readAccounts(config)
+      for (const account of accounts) {
+        if (disposed) return
+        const record = await engineOf(account)
+        await record.engine.synchronize({ full, ...(trigger === undefined ? {} : { trigger }) }).catch(() => {})
+      }
+    }
+
     void (async () => {
-      await engine.load()
+      // Always load every account first so /state can answer even when polling
+      // is disabled.
+      const accounts = await readAccounts(config)
+      await Promise.all(accounts.map((account) => engineOf(account)))
       if (disposed || !config.enabled) return
       if (started) return
       started = true
-      await engine.synchronize({ full: true })
+
+      await Promise.all(accounts.map(async (account) => {
+        const record = await engineOf(account)
+        await record.engine.synchronize({ full: true }).catch(() => {})
+        if (disposed) return
+        // The credential store can still be loading when this plugin activates,
+        // and a describe() against a half-loaded store throws — which would leave
+        // a false "未配置" in the mirror. Re-check before trusting it.
+        for (const delay of [3000, 9000]) {
+          if (record.engine.state.credential.configured === true) break
+          await new Promise((resolve) => setTimeout(resolve, delay))
+          if (disposed) return
+          await record.engine.synchronize({ full: true }).catch(() => {})
+          if (disposed) return
+        }
+      }))
       if (disposed) return
-      // The credential store can still be loading when this plugin activates,
-      // and a describe() against a half-loaded store throws — which would leave
-      // a false "未配置" in the mirror. Re-check before trusting it.
-      for (const delay of [3000, 9000]) {
-        if (engine.state.credential.configured === true) break
-        await new Promise((resolve) => setTimeout(resolve, delay))
-        if (disposed) return
-        await engine.synchronize({ full: true })
-        if (disposed) return
-      }
+
       if (config.schedule === 'host') {
         // One writer by construction: only correct when this is the only instance.
         timers.push(
           setInterval(() => {
-            void engine.synchronize({ full: false }).catch(() => {})
+            void syncAll(false).catch(() => {})
           }, config.refreshMs),
           setInterval(() => {
-            void engine.synchronize({ full: true }).catch(() => {})
+            void syncAll(true).catch(() => {})
           }, config.summaryRefreshMs),
         )
         return
       }
 
       // cron mode: the system owns the clock. But a missing or broken crontab
-      // must not leave the mirror frozen, so watch it and take over when the
-      // data goes stale — with a lock so several instances still sync once.
+      // must not leave a mirror frozen, so watch every account and take over
+      // when its data goes stale — with a lock so several instances still sync
+      // once. Accounts are re-read each round so one added from the settings
+      // page is watched without a restart.
       timers.push(setInterval(() => {
         void (async () => {
-          await engine.reloadIfChanged()
-          if (engine.staleness() < engine.staleAfter()) return
-          if (engine.state.credential?.configured !== true) return
-          if (!(await engine.claimSync())) return
-          await engine.synchronize({ full: engine.autoDepth(), trigger: 'watchdog' }).catch(() => {})
+          const now = await readAccounts(config)
+          for (const account of now) {
+            const record = await engineOf(account)
+            const engine = record.engine
+            await engine.reloadIfChanged()
+            if (engine.staleness() < engine.staleAfter()) continue
+            if (engine.state.credential?.configured !== true) continue
+            if (!(await engine.claimSync())) continue
+            await engine.synchronize({ full: engine.autoDepth(), trigger: 'watchdog' }).catch(() => {})
+          }
         })().catch(() => {})
       }, 30000))
     })()
