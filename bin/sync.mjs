@@ -2,6 +2,11 @@
 /**
  * One-shot sync for dsh-inkstone-usage — the entry system cron calls.
  *
+ * It syncs **every account** in the registry (`<dataDir>/accounts.json`, the
+ * same file the settings page maintains) unless `--account` narrows it down.
+ * With no registry yet, that is just the legacy single account using
+ * `--token-ref` / `$DSH_HOME/inkstone-usage`.
+ *
  * Run it every 5 minutes, for example:
  *
  *   # crontab -e  (as the user that runs DSH)
@@ -12,17 +17,21 @@
  *   readlink -f ~/.dsh/profiles/web/node_modules/@dyapple/dsh-inkstone-usage
  *
  * This script is the same engine the Host plugin uses, so whichever process
- * writes `state.json`, the merge rules are identical. It reads the token from
- * the DSH credential store (`<DSH_HOME>/.credentials.yaml`, the reference named
- * by `--token-ref`) and falls back to that environment variable.
+ * writes `state.json`, the merge rules are identical. Each account's token is
+ * read from the DSH credential store (`<DSH_HOME>/.credentials.yaml`, the
+ * reference stored with the account) and falls back to that environment
+ * variable.
  *
- * Exit codes: 0 synced, 1 sync failed (network / API), 2 no credential.
+ * Exit codes: 0 synced, 1 at least one account failed (network / API),
+ * 2 no account had a credential.
  *
  * Flags:
  *   --data-dir <dir>      mirror directory (default <DSH_HOME>/inkstone-usage)
  *   --base-url <url>      console origin override
- *   --token-ref <name>    credential reference (default INKSTONE_UAA_TOKEN)
+ *   --token-ref <name>    credential reference of the default account
+ *                         (default INKSTONE_UAA_TOKEN)
  *   --history-days <n>    days in the range summary (7–31, default 14)
+ *   --account <id>        sync only this account id (default: all)
  *   --mode <m>            auto (default) | full | incremental
  *                         `auto` runs the cheap sync (balance / windows /
  *                         packages) unless the last full sync is older than
@@ -30,13 +39,14 @@
  *                         requests a minute and still refreshes summaries and
  *                         request rows every five.
  *   --quiet               print nothing on success
- *   --json                print the resulting state as JSON
+ *   --json                print `[{id, name, state}]` as JSON
  */
 
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createEngine, InkstoneError, resolveConfig } from '../lib/sync.mjs'
+import { createEngine, resolveConfig } from '../lib/sync.mjs'
+import { accountConfigOf, readAccounts } from '../lib/accounts.mjs'
 
 /** Parse `--flag value` pairs plus boolean switches. */
 function parseArgs(argv) {
@@ -102,70 +112,95 @@ async function tokenFromStore(dshHome, ref) {
 const args = parseArgs(process.argv.slice(2))
 const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
 
-const config = resolveConfig({
+const baseConfig = resolveConfig({
   dataDir: args['data-dir'] ?? join(dshHome, 'inkstone-usage'),
   baseUrl: args['base-url'],
   tokenRef: args['token-ref'],
   historyDays: args['history-days'],
 })
 
-const tokenOf = async () => {
-  const stored = await tokenFromStore(dshHome, config.tokenRef)
-  if (stored !== undefined) return stored
-  const ambient = process.env[config.tokenRef]
-  return typeof ambient === 'string' && ambient !== '' ? ambient : undefined
+const allAccounts = await readAccounts(baseConfig)
+const accounts = args.account === undefined
+  ? allAccounts
+  : allAccounts.filter((account) => account.id === args.account)
+if (accounts.length === 0) {
+  process.stderr.write(`[inkstone] 没有这个账号：${args.account}\n`)
+  process.exit(1)
 }
 
-const engine = createEngine({
-  config,
-  tokenOf,
-  describeCredential: async () => {
-    const stored = await tokenFromStore(dshHome, config.tokenRef)
-    if (stored !== undefined) return { configured: true, source: 'file', writable: true }
-    return { configured: process.env[config.tokenRef] !== undefined, source: 'environment', writable: false }
-  },
-  log: args.quiet === true ? undefined : (message) => process.stdout.write(`[inkstone] ${message}\n`),
-})
+/** Run one account with its own config, credential and mirror. */
+async function syncAccount(account) {
+  const config = accountConfigOf(baseConfig, account)
+  const tokenOf = async () => {
+    const stored = await tokenFromStore(dshHome, account.tokenRef)
+    if (stored !== undefined) return stored
+    const ambient = process.env[account.tokenRef]
+    return typeof ambient === 'string' && ambient !== '' ? ambient : undefined
+  }
+  const engine = createEngine({
+    config,
+    tokenOf,
+    describeCredential: async () => {
+      const stored = await tokenFromStore(dshHome, account.tokenRef)
+      if (stored !== undefined) return { configured: true, source: 'file', writable: true }
+      return { configured: process.env[account.tokenRef] !== undefined, source: 'environment', writable: false }
+    },
+    log: args.quiet === true ? undefined : (message) => process.stdout.write(`[inkstone] ${account.name}: ${message}\n`),
+  })
+  await engine.load()
 
-await engine.load()
+  // Decide the sync depth. `auto` keeps the Host's two-interval behaviour while
+  // living inside a single crontab line: cheap runs in between, full ones on the
+  // summary cadence.
+  const requestedMode = args.mode ?? 'auto'
+  const full = requestedMode === 'full'
+    ? true
+    : requestedMode === 'incremental'
+      ? false
+      : engine.autoDepth()
+  const state = await engine.synchronize({ full, trigger: 'cron' })
+  return { id: account.id, name: account.name, tokenRef: account.tokenRef, full, state }
+}
 
-// Decide the sync depth. `auto` keeps the Host's two-interval behaviour while
-// living inside a single crontab line: cheap runs in between, full ones on the
-// summary cadence.
-const requestedMode = args.mode ?? 'auto'
-const full = requestedMode === 'full'
-  ? true
-  : requestedMode === 'incremental'
-    ? false
-    : engine.autoDepth()
-const state = await engine.synchronize({ full, trigger: 'cron' })
+const results = []
+for (const account of accounts) {
+  results.push(await syncAccount(account))
+}
+
+const missing = results.filter((result) => result.state.lastSync?.kind === 'no-credential')
+const failed = results.filter((result) => result.state.lastSync?.ok !== true && result.state.lastSync?.kind !== 'no-credential')
 
 if (args.json === true) {
-  process.stdout.write(`${JSON.stringify(state)}\n`)
+  process.stdout.write(`${JSON.stringify(results)}\n`)
 } else if (args.quiet !== true) {
-  const balance = state.balance?.remainingCredits
-  process.stdout.write(
-    `[inkstone] ${full ? '全量' : '增量'}同步 · 剩余 ${balance === null || balance === undefined ? '—' : balance} 墨点`
-    + `，今日 ${state.today?.consumedCredits ?? '—'}，请求 ${state.today?.requestCount ?? '—'}，`
-    + `同步于 ${new Date(state.lastSync?.at ?? Date.now()).toLocaleString('zh-CN')}\n`,
-  )
+  for (const result of results) {
+    const state = result.state
+    const balance = state.balance?.remainingCredits
+    process.stdout.write(
+      `[inkstone] ${result.name}${accounts.length > 1 && result.id !== undefined ? `（${result.id}）` : ''} · `
+      + `${result.full ? '全量' : '增量'}同步 · 剩余 ${balance === null || balance === undefined ? '—' : balance} 墨点`
+      + `，今日 ${state.today?.consumedCredits ?? '—'}，请求 ${state.today?.requestCount ?? '—'}，`
+      + `同步于 ${new Date(state.lastSync?.at ?? Date.now()).toLocaleString('zh-CN')}\n`,
+    )
+  }
 }
 
-if (state.lastSync?.kind === 'no-credential') {
+for (const result of missing) {
   // The token lives in the credential store of ONE DSH home. A cron entry that
   // points at a different DSH_HOME finds nothing, so name the exact place to
   // look instead of only reporting the symptom.
   process.stderr.write(
-    `[inkstone] 在 ${dshHome} 里没有找到凭据 ${config.tokenRef}\n`
-    + `  1) 打开使用这个 DSH_HOME 的 DSH 页面 → 设置 → 端砚墨点 → 填入 uaa-token\n`
-    + `  2) 或临时：export ${config.tokenRef}=...\n`
+    `[inkstone] ${result.name}（${result.id}）没有找到凭据 ${result.tokenRef}\n`
+    + `  1) 打开使用这个 DSH_HOME 的 DSH 页面 → 设置 → 端砚墨点 → 为该账号填入 uaa-token\n`
+    + `  2) 或临时：export <tokenRef>=...\n`
     + `  当前查询的凭据文件：${join(dshHome, '.credentials.yaml')}\n`
     + `  注意：INKSTONE_API_KEY 之类是模型调用用的 sk- key，不能当这里的 token。\n`,
   )
-  process.exit(2)
 }
-if (state.lastSync?.ok !== true) {
-  process.stderr.write(`[inkstone] 同步失败：${state.lastSync?.message ?? '未知原因'}\n`)
-  process.exit(1)
+for (const result of failed) {
+  process.stderr.write(`[inkstone] ${result.name}（${result.id}）同步失败：${result.state.lastSync?.message ?? '未知原因'}\n`)
 }
+
+if (missing.length === results.length) process.exit(2)
+if (failed.length > 0) process.exit(1)
 process.exit(0)

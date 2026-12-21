@@ -164,18 +164,37 @@ window.__ModuleLoader__.load({
       return parsed
     }
 
+    /** 账号注册表变更后让所有已挂载的 snapshot/侧栏组件立刻重新拉取。 */
+    const snapshotRefresh = {
+      subs: new Set(),
+      emit() {
+        for (const listener of this.subs) listener()
+      },
+      subscribe(listener) {
+        this.subs.add(listener)
+        return () => this.subs.delete(listener)
+      },
+    }
+
+    /** Append the selected account to an API path (omitted = Host default account). */
+    function apiPath(path, account) {
+      if (account === undefined || account === null || account === '') return path
+      return path + (path.includes('?') ? '&' : '?') + 'account=' + encodeURIComponent(account)
+    }
+
     /**
-     * Subscribe the component to the Host mirror.
+     * Subscribe the component to one account's Host mirror.
+     * @param {string} [account] - account id; omitted lets the Host pick its default.
      * @returns {{snapshot: any, loading: boolean, error: string|null, refresh: (full?: boolean) => Promise<void>}} view model.
      */
-    function useSnapshot() {
+    function useSnapshot(account) {
       const [snapshot, setSnapshot] = React.useState(null)
       const [error, setError] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
 
       const load = React.useCallback(async () => {
         try {
-          const body = await getJson('/state')
+          const body = await getJson(apiPath('/state', account))
           setSnapshot(body)
           setError(null)
         } catch (problem) {
@@ -183,7 +202,7 @@ window.__ModuleLoader__.load({
         } finally {
           setLoading(false)
         }
-      }, [])
+      }, [account])
 
       React.useEffect(() => {
         let disposed = false
@@ -191,9 +210,13 @@ window.__ModuleLoader__.load({
         const timer = setInterval(() => {
           if (!disposed) void load()
         }, POLL_MS)
+        const unsubscribe = snapshotRefresh.subscribe(() => {
+          if (!disposed) void load()
+        })
         return () => {
           disposed = true
           clearInterval(timer)
+          unsubscribe()
         }
       }, [load])
 
@@ -201,17 +224,17 @@ window.__ModuleLoader__.load({
         async (full = true) => {
           try {
             setLoading(true)
-            const body = full ? await sendJson('/sync', 'POST') : null
-            if (body !== null) setSnapshot(body)
-            else await load()
-            setError(null)
+            // The sync response only carries the state; reload the full `/state`
+            // snapshot so config/accounts do not disappear after a manual sync.
+            if (full) await sendJson(apiPath('/sync', account), 'POST')
+            await load()
           } catch (problem) {
             setError(problem instanceof Error ? problem.message : String(problem))
           } finally {
             setLoading(false)
           }
         },
-        [load],
+        [load, account],
       )
 
       return { snapshot, loading, error, refresh }
@@ -262,6 +285,43 @@ window.__ModuleLoader__.load({
         })
       }, [key])
       return [value, update]
+    }
+
+    /** 主面板当前查看的账号；侧栏、看板与设置共用，存 localStorage。 */
+    const activeAccount = {
+      subs: new Set(),
+      get() {
+        const stored = readUiState().account
+        return typeof stored === 'string' ? stored : ''
+      },
+      set(id) {
+        const all = readUiState()
+        all.account = id
+        try {
+          window.localStorage.setItem(UI_STATE_KEY, JSON.stringify(all))
+        } catch {
+          // Storage may be unavailable; other components still hear the change.
+        }
+        for (const listener of this.subs) listener(id)
+      },
+      subscribe(listener) {
+        this.subs.add(listener)
+        return () => this.subs.delete(listener)
+      },
+    }
+
+    /** React binding for the shared active-account choice. */
+    function useActiveAccount() {
+      const [id, setId] = React.useState(() => activeAccount.get())
+      React.useEffect(() => activeAccount.subscribe(setId), [])
+      const pick = React.useCallback((next) => activeAccount.set(next), [])
+      return [id, pick]
+    }
+
+    /** The chosen account if it still exists, otherwise the first one. */
+    function resolveAccount(accounts, wanted) {
+      if (!Array.isArray(accounts) || accounts.length === 0) return wanted ?? ''
+      return accounts.some((row) => row.id === wanted) ? wanted : accounts[0].id
     }
 
     /**
@@ -497,6 +557,65 @@ window.__ModuleLoader__.load({
       return ''
     }
 
+    /** Form that adds a new account: display name plus its uaa-token. */
+    function AddAccountForm({ onSaved }) {
+      const [name, setName] = React.useState('')
+      const [token, setToken] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+
+      const submit = async () => {
+        const trimmedName = name.trim()
+        const trimmedToken = token.trim()
+        if (trimmedName === '' || trimmedToken === '') return
+        setBusy(true)
+        setError(null)
+        try {
+          await sendJson('/accounts', 'POST', { name: trimmedName, token: trimmedToken })
+          setName('')
+          setToken('')
+          await onSaved()
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+
+      return h('div', { className: 'ink-empty' },
+        h('div', { className: 'ink-sub' }, '账号名称只用于显示；每个账号的 token 分开保存在本机 DSH 凭据库。'),
+        h('input', {
+          className: 'ink-input',
+          type: 'text',
+          autoComplete: 'off',
+          spellCheck: false,
+          placeholder: '账号名称',
+          value: name,
+          onChange: (event) => setName(event.target.value),
+        }),
+        h('input', {
+          className: 'ink-input',
+          type: 'password',
+          autoComplete: 'off',
+          spellCheck: false,
+          placeholder: 'uaa-token',
+          value: token,
+          onChange: (event) => setToken(event.target.value),
+          onKeyDown: (event) => {
+            if (event.key === 'Enter') void submit()
+          },
+        }),
+        h('div', { style: { display: 'flex', gap: '8px' } },
+          h('button', {
+            className: 'ink-btn ink-btn-primary', type: 'button',
+            disabled: busy || name.trim() === '' || token.trim() === '',
+            onClick: submit,
+          }, busy ? '保存中…' : '添加并同步'),
+        ),
+        error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
+      )
+    }
+
     /** One 5h / 7d window row. */
     function WindowRow({ label, window: win, now }) {
       // A window the account does not have reports enabled:false with zeroed
@@ -528,8 +647,8 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Token input used when no credential is configured. */
-    function TokenForm({ onSaved }) {
+    /** Token input used when no credential is configured (per account). */
+    function TokenForm({ account, onSaved }) {
       const [token, setToken] = React.useState('')
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
@@ -540,7 +659,7 @@ window.__ModuleLoader__.load({
         setBusy(true)
         setError(null)
         try {
-          await sendJson('/credential', 'PUT', { token: value })
+          await sendJson(apiPath('/credential', account), 'PUT', { token: value })
           setToken('')
           await onSaved()
         } catch (problem) {
@@ -1134,7 +1253,7 @@ window.__ModuleLoader__.load({
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
 
-      const key = `${query.page}|${query.pageSize}|${query.model ?? ''}|${query.status ?? ''}|${query.span ?? ''}|${query.reload ?? 0}`
+      const key = `${query.page}|${query.pageSize}|${query.model ?? ''}|${query.status ?? ''}|${query.span ?? ''}|${query.reload ?? 0}|${query.account ?? ''}`
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
@@ -1145,6 +1264,7 @@ window.__ModuleLoader__.load({
         if (query.model) params.set('model', query.model)
         if (query.status) params.set('status', query.status)
         if (query.span) params.set('span', String(query.span))
+        if (query.account) params.set('account', String(query.account))
         getJson('/logs?' + params.toString())
           .then((body) => {
             if (disposed) return
@@ -1165,7 +1285,7 @@ window.__ModuleLoader__.load({
     }
 
     /** One range of the per-model timeline. */
-    function useSeries(span, reload) {
+    function useSeries(span, reload, account) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -1173,7 +1293,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/series?span=${span}`)
+        getJson(apiPath(`/series?span=${span}`, account))
           .then((body) => {
             if (disposed) return
             setData(body?.series ?? null)
@@ -1187,13 +1307,13 @@ window.__ModuleLoader__.load({
             if (!disposed) setLoading(false)
           })
         return () => { disposed = true }
-      }, [span, reload])
+      }, [span, reload, account])
 
       return { data, loading, error }
     }
 
     /** Per-minute TPM / RPM over the recent past (or a dashboard span). */
-    function useRates(query, reload) {
+    function useRates(query, reload, account) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -1202,7 +1322,7 @@ window.__ModuleLoader__.load({
         let disposed = false
         const load = (quiet) => {
           if (!quiet) setLoading(true)
-          getJson(`/rates?${query}`)
+          getJson(apiPath(`/rates?${query}`, account))
             .then((body) => {
               if (disposed) return
               setData(body?.rates ?? null)
@@ -1225,13 +1345,13 @@ window.__ModuleLoader__.load({
           disposed = true
           clearInterval(timer)
         }
-      }, [query, reload])
+      }, [query, reload, account])
 
       return { data, loading, error }
     }
 
     /** Per-model aggregates for the same span. */
-    function useModelStats(span, reload) {
+    function useModelStats(span, reload, account) {
       const [data, setData] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -1239,7 +1359,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson(`/models?span=${span}`)
+        getJson(apiPath(`/models?span=${span}`, account))
           .then((body) => {
             if (disposed) return
             setData(body?.stats ?? null)
@@ -1253,7 +1373,7 @@ window.__ModuleLoader__.load({
             if (!disposed) setLoading(false)
           })
         return () => { disposed = true }
-      }, [span, reload])
+      }, [span, reload, account])
 
       return { data, loading, error }
     }
@@ -1343,17 +1463,17 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Sidebar-foot summary: credit balance plus the recent TPM / RPM shape.
+     * One account's sidebar block: credit balance plus the recent TPM / RPM shape.
      *
      * The composer chip this replaces was scoped to one conversation, but credit
      * and rate limits are account-wide — they belong to the shell, not a Session.
-     * @param {{wide: boolean, onOpen: () => void}} props - owner row state and the panel opener.
+     * @param {{account: object, wide: boolean, active: boolean, onPick: () => void, onOpen: (section?: string) => void}} props - account row, rail state, selection and opener.
      */
-    function SidebarSummary({ wide, onOpen }) {
-      const view = useSnapshot()
+    function SidebarAccount({ account, wide, active, onPick, onOpen }) {
+      const view = useSnapshot(account.id)
       const state = view.snapshot?.state
       const health = healthOf(view.snapshot)
-      const rates = useRates('minutes=60', state?.lastSync?.at ?? 0)
+      const rates = useRates('minutes=60', state?.lastSync?.at ?? 0, account.id)
 
       const credential = state?.credential ?? { configured: false }
       const remaining = state?.balance?.remainingCredits ?? null
@@ -1378,11 +1498,17 @@ window.__ModuleLoader__.load({
       const rpmPeak = rpmPct(rates.data)
       const nearLimit = Math.max(tpmPeak ?? 0, rpmPeak ?? 0) >= 70
 
+      // 从侧栏打开看板/卡片时，先把这个账号切成主面板当前账号。
+      const open = (section) => {
+        onPick()
+        onOpen(section)
+      }
+
       if (!wide) {
-        // Collapsed rail: one glyph, tooltip carries the number.
+        // Collapsed rail: one glyph per visible account, tooltip carries the number.
         return h('button', {
-          className: 'ink-rail', type: 'button', onClick: onOpen,
-          title: credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置',
+          className: 'ink-rail', type: 'button', onClick: () => open('top'),
+          title: (account.name ?? '端砚墨点') + ' · ' + (credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置'),
         },
           h('span', { className: 'ink-rail-dot ' + (nearLimit ? 'ink-rail-dot-hot' : '') }),
           credential.configured === true ? h('span', { className: 'ink-rail-num' }, fmt(remaining)) : h('span', { className: 'ink-rail-num' }, '—'),
@@ -1404,12 +1530,12 @@ window.__ModuleLoader__.load({
         }
       }
 
-      return h('div', { className: 'ink-side' },
+      return h('div', { className: 'ink-side' + (active === true ? ' ink-side-active' : '') },
         h('style', null, CSS),
         h('div', { className: 'ink-side-head' },
           h('div', { className: 'ink-side-headmain' },
             h('span', { className: 'ink-dot ink-dot-' + health.tone }),
-            h('span', { className: 'ink-side-title' }, '端砚墨点'),
+            h('span', { className: 'ink-side-title' }, account.name ?? '端砚墨点'),
             h('span', { className: 'ink-grow' }),
             h('span', { className: 'ink-side-status' },
               state?.lastSync ? '同步于 ' + clockOf(state.lastSync.at) : health.label),
@@ -1434,13 +1560,13 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
           : h('div', { className: 'ink-side-main' },
             h('button', {
-              className: 'ink-ring', type: 'button', onClick: () => onOpen('top'),
+              className: 'ink-ring', type: 'button', onClick: () => open('top'),
               title: '剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total)) + ' · 打开看板',
             },
               h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio) }),
             ),
             h('button', {
-              className: 'ink-side-chart-btn', type: 'button', onClick: () => onOpen('rates'),
+              className: 'ink-side-chart-btn', type: 'button', onClick: () => open('rates'),
               title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
             },
               h('div', { className: 'ink-side-chart-wrap' },
@@ -1456,6 +1582,44 @@ window.__ModuleLoader__.load({
             ),
           ),
       )
+    }
+
+    /**
+     * Sidebar-foot summary: one block per account the settings page shows here.
+     * @param {{wide: boolean, onOpen: (section?: string) => void}} props - owner row state and the panel opener.
+     */
+    function SidebarSummary({ wide, onOpen }) {
+      const [accountChoice, pickAccount] = useActiveAccount()
+      const view = useSnapshot(accountChoice)
+      const snapshot = view.snapshot
+      const accounts = snapshot?.accounts ?? []
+      const visible = accounts.filter((account) => account.sidebar !== false)
+      const activeId = resolveAccount(accounts, accountChoice)
+
+      if (visible.length === 0) {
+        if (!wide) {
+          return h('button', { className: 'ink-rail', type: 'button', onClick: () => onOpen() },
+            h('span', { className: 'ink-rail-num' }, '—'))
+        }
+        return h('div', { className: 'ink-side' },
+          h('style', null, CSS),
+          h('div', { className: 'ink-side-head' },
+            h('div', { className: 'ink-side-headmain' },
+              h('span', { className: 'ink-dot' }),
+              h('span', { className: 'ink-side-title' }, '端砚墨点'),
+              h('span', { className: 'ink-grow' }),
+              h('span', { className: 'ink-side-status' }, snapshot === null ? '读取中' : '没有账号'))))
+      }
+
+      return h(React.Fragment, null,
+        ...visible.map((account) => h(SidebarAccount, {
+          key: account.id,
+          account,
+          wide,
+          active: account.id === activeId,
+          onPick: () => pickAccount(account.id),
+          onOpen,
+        })))
     }
 
     /**
@@ -1484,14 +1648,19 @@ window.__ModuleLoader__.load({
      * tab reads as part of Settings rather than a page bolted onto it.
      */
     function SettingsPanel() {
-      const view = useSnapshot()
-      const state = view.snapshot?.state
-      const health = healthOf(view.snapshot)
-      const config = view.snapshot?.config
+      const [accountChoice, pickAccount] = useActiveAccount()
+      const view = useSnapshot(accountChoice)
+      const snapshot = view.snapshot
+      const accounts = snapshot?.accounts ?? []
+      const activeId = resolveAccount(accounts, accountChoice)
+      const state = snapshot?.state
+      const health = healthOf(snapshot)
+      const config = snapshot?.config
       const credential = state?.credential ?? { configured: false }
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
-      const [editing, setEditing] = React.useState(false)
+      const [editingAccount, setEditingAccount] = React.useState(null)
+      const [adding, setAdding] = React.useState(false)
 
       const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
 
@@ -1555,27 +1724,84 @@ window.__ModuleLoader__.load({
 
       const cronDead = state?.syncHistory?.at(-1)?.trigger === 'watchdog'
 
+      const refreshAccounts = async () => {
+        await view.refresh(false)
+        snapshotRefresh.emit()
+      }
+      const toggleSidebar = async (account) => {
+        setError(null)
+        try {
+          await sendJson('/accounts/' + encodeURIComponent(account.id), 'POST', { sidebar: account.sidebar === false })
+          await refreshAccounts()
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        }
+      }
+      const removeAccount = async (account) => {
+        setError(null)
+        try {
+          await sendJson('/accounts/' + encodeURIComponent(account.id), 'DELETE')
+          await refreshAccounts()
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        }
+      }
+
       return h('div', { className: 'ink-settings' },
         h('style', null, CSS),
 
         h('div', { className: 'ink-set-section' },
-          h(SettingRow, {
-            title: 'uaa-token',
-            description: credential.configured === true
-              ? '已配置（来源：' + (credential.source ?? '未知') + '）' + (credential.expired === true ? ' · 登录态已失效' : '')
-              : '把端砚登录态里的 uaa-token 填进来，只存在本机 DSH 凭据库',
-          }, credential.configured === true && editing === false
-            ? h('button', { className: 'ink-set-btn', type: 'button', onClick: () => setEditing(true) }, '更换')
-            : null),
-          credential.configured !== true || editing
+          h('div', { className: 'ink-set-head' },
+            h('span', { className: 'ink-row-title' }, '账号'),
+            h('span', { className: 'ink-row-desc' },
+              accounts.length + ' 个 · 左侧栏显示 ' + accounts.filter((account) => account.sidebar !== false).length + ' 个')),
+          ...accounts.map((account) => h('div', { key: account.id },
+            h(SettingRow, {
+              title: account.name + (account.id === activeId ? ' · 当前' : ''),
+              description: (account.configured === true
+                ? 'token 已配置（' + (account.source ?? '未知') + '）'
+                : '未配置 token') + ' · ' + account.tokenRef,
+            }, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } },
+              h('button', {
+                className: 'ink-set-btn', type: 'button',
+                title: '是否出现在左侧监视组件',
+                onClick: () => void toggleSidebar(account),
+              }, account.sidebar !== false ? '左侧栏显示中' : '左侧栏已隐藏'),
+              h('button', {
+                className: 'ink-set-btn', type: 'button',
+                onClick: () => setEditingAccount(editingAccount === account.id ? null : account.id),
+              }, '更换 token'),
+              account.id === 'default'
+                ? null
+                : h('button', {
+                  className: 'ink-set-btn', type: 'button',
+                  onClick: () => void removeAccount(account),
+                }, '删除'),
+            )),
+            account.configured !== true || editingAccount === account.id
+              ? h('div', { className: 'ink-set-form' },
+                h(TokenForm, {
+                  account: account.id,
+                  onSaved: async () => {
+                    setEditingAccount(null)
+                    await refreshAccounts()
+                  },
+                }))
+              : null,
+          )),
+          adding
             ? h('div', { className: 'ink-set-form' },
-              h(TokenForm, {
+              h(AddAccountForm, {
                 onSaved: async () => {
-                  setEditing(false)
-                  await view.refresh(true)
+                  setAdding(false)
+                  await refreshAccounts()
                 },
               }))
-            : null,
+            : h(SettingRow, {
+              title: '添加账号',
+              description: '新账号有自己的 token 与本地镜像；保存后立即同步',
+              last: true,
+            }, h('button', { className: 'ink-set-btn', type: 'button', onClick: () => setAdding(true) }, '添加')),
         ),
 
         h('div', { className: 'ink-set-section' },
@@ -1667,9 +1893,9 @@ window.__ModuleLoader__.load({
      * Local values paint immediately; TTFT and 供应商 exist only on the platform's
      * detail endpoint, so they arrive a moment later (or not at all, when the
      * token is expired) — the drawer says so rather than showing a blank.
-     * @param {{id: string, onClose: () => void}} props - request id and closer.
+     * @param {{id: string, account?: string, onClose: () => void}} props - request id, account and closer.
      */
-    function RequestDrawer({ id, onClose }) {
+    function RequestDrawer({ id, account, onClose }) {
       const [detail, setDetail] = React.useState(null)
       const [loading, setLoading] = React.useState(true)
       const [error, setError] = React.useState(null)
@@ -1678,7 +1904,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let disposed = false
         setLoading(true)
-        getJson('/request?id=' + encodeURIComponent(id))
+        getJson(apiPath('/request?id=' + encodeURIComponent(id), account))
           .then((body) => {
             if (disposed) return
             setDetail(body?.detail ?? null)
@@ -1692,7 +1918,7 @@ window.__ModuleLoader__.load({
             if (!disposed) setLoading(false)
           })
         return () => { disposed = true }
-      }, [id])
+      }, [id, account])
 
       React.useEffect(() => {
         const onKey = (event) => { if (event.key === 'Escape') onClose() }
@@ -1796,8 +2022,11 @@ window.__ModuleLoader__.load({
 
     /** Full-page dashboard, opened from the left sidebar above the workspace list. */
     function Dashboard() {
-      const view = useSnapshot()
+      const [accountChoice, pickAccount] = useActiveAccount()
+      const view = useSnapshot(accountChoice)
       const snapshot = view.snapshot
+      const accounts = snapshot?.accounts ?? []
+      const activeId = resolveAccount(accounts, accountChoice)
       const state = snapshot?.state
       const health = healthOf(snapshot)
       const [busy, setBusy] = React.useState(false)
@@ -1821,12 +2050,12 @@ window.__ModuleLoader__.load({
 
       // The day chart is local (already mirrored); the model timeline and the
       // log table are server-side reads, so they follow the chosen span/filter.
-      const timeline = useSeries(span, reload)
-      const modelStats = useModelStats(span, reload)
+      const timeline = useSeries(span, reload, activeId)
+      const modelStats = useModelStats(span, reload, activeId)
       const [detailId, setDetailId] = React.useState(null)
       // TPM/RPM 跟随大时间窗口与它的分辨率，不再有独立的时间窗开关。
-      const rates = useRates('span=' + span, snapshot?.state?.lastSync?.at ?? reload)
-      const logs = useLogs({ page, pageSize, model, status, span, reload })
+      const rates = useRates('span=' + span, snapshot?.state?.lastSync?.at ?? reload, activeId)
+      const logs = useLogs({ page, pageSize, model, status, span, reload, account: activeId })
 
       const modelOptions = (range?.modelRank ?? []).map((row) => row.model).filter(Boolean)
       const totalPages = logs.data ? Math.max(1, Math.ceil(logs.data.total / logs.data.pageSize)) : 1
@@ -1896,6 +2125,12 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ink-dash-head' },
             h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
             h('span', { className: 'ink-dash-title' }, '端砚墨点'),
+            accounts.length > 1
+              ? h('select', {
+                className: 'ink-sel', title: '切换账号', value: activeId,
+                onChange: (event) => pickAccount(event.target.value),
+              }, ...accounts.map((account) => h('option', { key: account.id, value: account.id }, account.name)))
+              : null,
             h('span', { className: 'ink-dash-meta' },
               state?.lastSync ? '同步于 ' + since(state.lastSync.at) : '尚未同步'),
             h('span', { className: 'ink-grow' }),
@@ -2136,7 +2371,7 @@ window.__ModuleLoader__.load({
         ),
         detailId === null
           ? null
-          : h(RequestDrawer, { id: detailId, onClose: () => setDetailId(null) }),
+          : h(RequestDrawer, { id: detailId, account: activeId, onClose: () => setDetailId(null) }),
       )
     }
 
