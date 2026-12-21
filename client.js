@@ -399,6 +399,17 @@ window.__ModuleLoader__.load({
 .ink-btn-primary{border-color:transparent;background:var(--dsw-alias-label-primary);color:var(--dsw-alias-bg-base)}
 .ink-btn-primary:hover{opacity:.88}
 .ink-input{box-sizing:border-box;width:100%;padding:6px 8px;border:.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px}
+.ink-key-field{display:flex;align-items:center;gap:8px;min-height:36px;width:100%}
+.ink-key-mask{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:14px;line-height:22px}
+.ink-key-icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));cursor:pointer}
+.ink-key-icon:hover{color:var(--dsw-alias-label-primary)}
+.ink-key-block{display:flex;flex-direction:column;gap:6px;width:100%}
+.ink-key-input-wrap{position:relative;flex:1 1 220px;min-width:0;display:flex}
+.ink-key-input{box-sizing:border-box;width:100%;height:36px;padding:0 38px 0 10px;border:.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px}
+.ink-key-input::placeholder{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+.ink-key-input:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,var(--dsw-alias-border-l3))}
+.ink-key-eye{position:absolute;right:1px;top:1px;bottom:1px;display:inline-flex;align-items:center;justify-content:center;width:32px;padding:0;border:none;border-radius:var(--dsw-radius-md,8px);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.ink-key-eye:hover{color:var(--dsw-alias-label-primary)}
 .ink-note{margin-top:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .ink-err{color:var(--dsw-alias-state-error-primary)}
 .ink-empty{display:flex;flex-direction:column;gap:8px;margin-top:6px}
@@ -598,7 +609,7 @@ window.__ModuleLoader__.load({
           type: 'password',
           autoComplete: 'off',
           spellCheck: false,
-          placeholder: 'uaa-token',
+          placeholder: '输入 uaa-token',
           value: token,
           onChange: (event) => setToken(event.target.value),
           onKeyDown: (event) => {
@@ -647,11 +658,41 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Token input used when no credential is configured (per account). */
-    function TokenForm({ account, onSaved }) {
+    /** 编辑图标：与 DSH 模型设置里密钥字段的「更换」按钮同款（方框 + 铅笔）。 */
+    function editIcon() {
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('rect', { x: 2.2, y: 2.2, width: 11.6, height: 11.6, rx: 2.4, stroke: 'currentColor', 'stroke-width': 1.3 }),
+        h('path', { d: 'M5.2 10.8l.5-2.1 4.3-4.3a1 1 0 0 1 1.4 0l.2.2a1 1 0 0 1 0 1.4l-4.3 4.3-2.1.5Z', fill: 'currentColor' }),
+      )
+    }
+
+    /** 眼睛图标：显示/隐藏正在输入的密钥。 */
+    function eyeIcon(revealed) {
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 1.3, 'stroke-linecap': 'round', 'aria-hidden': true,
+      },
+        h('path', { d: 'M1.5 8C2.9 5.25 5.25 3.5 8 3.5s5.1 1.75 6.5 4.5C13.1 10.75 10.75 12.5 8 12.5S2.9 10.75 1.5 8Z' }),
+        revealed
+          ? h('path', { d: 'M2.5 2.5l11 11' })
+          : h('path', { d: 'M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z' }),
+      )
+    }
+
+    /**
+     * uaa-token 字段：和 DSH 模型设置的 API 密钥字段一样——已配置时只显示一段
+     * 掩码（`eyJhbGci••••xxxx`）加一个编辑图标；点图标变成输入框（占位「输入新的
+     * uaa-token」），输入后回车或点「保存并同步」。未配置时直接显示输入框。
+     */
+    function KeyField({ account, credential, onSaved }) {
+      const configured = credential?.configured === true
+      const [editing, setEditing] = React.useState(false)
       const [token, setToken] = React.useState('')
+      const [revealed, setRevealed] = React.useState(false)
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
+
+      const showInput = editing || !configured
 
       const submit = async () => {
         const value = token.trim()
@@ -661,6 +702,8 @@ window.__ModuleLoader__.load({
         try {
           await sendJson(apiPath('/credential', account), 'PUT', { token: value })
           setToken('')
+          setRevealed(false)
+          setEditing(false)
           await onSaved()
         } catch (problem) {
           setError(problem instanceof Error ? problem.message : String(problem))
@@ -668,30 +711,66 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
+      const cancel = () => {
+        setEditing(false)
+        setToken('')
+        setRevealed(false)
+        setError(null)
+      }
 
-      return h('div', { className: 'ink-empty' },
-        h('div', { className: 'ink-sub' }, '把端砚登录态里的 uaa-token 填进来，只存在本机 DSH 凭据库。'),
-        h('ol', { className: 'ink-steps' },
-          h('li', null, '打开 discovery.intern-ai.org.cn 并登录'),
-          h('li', null, 'DevTools → Application → Local Storage'),
-          h('li', null, '复制键 uaa-token 的值'),
+      if (!showInput) {
+        return h('div', { className: 'ink-key-field' },
+          h('span', { className: 'ink-key-mask', title: 'uaa-token 已配置' },
+            credential.masked || '••••••••'),
+          h('button', {
+            className: 'ink-key-icon', type: 'button',
+            title: '更换 uaa-token', 'aria-label': '更换 uaa-token',
+            onClick: () => setEditing(true),
+          }, editIcon()),
+        )
+      }
+
+      return h('div', { className: 'ink-key-block' },
+        h('div', { className: 'ink-key-field' },
+          h('div', { className: 'ink-key-input-wrap' },
+            h('input', {
+              className: 'ink-key-input',
+              type: revealed ? 'text' : 'password',
+              autoComplete: 'new-password',
+              autoFocus: editing,
+              spellCheck: false,
+              placeholder: configured ? '输入新的 uaa-token' : '输入 uaa-token',
+              value: token,
+              onChange: (event) => setToken(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') void submit()
+                if (event.key === 'Escape' && configured) cancel()
+              },
+            }),
+            token === ''
+              ? null
+              : h('button', {
+                className: 'ink-key-eye', type: 'button',
+                title: revealed ? '隐藏密钥' : '显示密钥',
+                'aria-label': revealed ? '隐藏密钥' : '显示密钥',
+                'aria-pressed': revealed,
+                onMouseDown: (event) => event.preventDefault(),
+                onClick: () => setRevealed((value) => !value),
+              }, eyeIcon(revealed)),
+          ),
+          h('button', {
+            className: 'ink-set-btn', type: 'button',
+            disabled: busy || token.trim() === '',
+            onClick: () => void submit(),
+          }, busy ? '保存中…' : '保存并同步'),
+          configured
+            ? h('button', { className: 'ink-set-btn', type: 'button', onClick: cancel }, '取消')
+            : null,
         ),
-        h('input', {
-          className: 'ink-input',
-          type: 'password',
-          autoComplete: 'off',
-          spellCheck: false,
-          placeholder: 'uaa-token',
-          value: token,
-          onChange: (event) => setToken(event.target.value),
-          onKeyDown: (event) => {
-            if (event.key === 'Enter') void submit()
-          },
-        }),
-        h('div', { style: { display: 'flex', gap: '8px' } },
-          h('button', { className: 'ink-btn ink-btn-primary', type: 'button', disabled: busy || token.trim() === '', onClick: submit },
-            busy ? '保存中…' : '保存并同步'),
-        ),
+        configured
+          ? null
+          : h('div', { className: 'ink-sub' },
+            '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
         error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
       )
     }
@@ -1659,7 +1738,6 @@ window.__ModuleLoader__.load({
       const credential = state?.credential ?? { configured: false }
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
-      const [editingAccount, setEditingAccount] = React.useState(null)
       const [adding, setAdding] = React.useState(false)
 
       const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
@@ -1758,19 +1836,13 @@ window.__ModuleLoader__.load({
           ...accounts.map((account) => h('div', { key: account.id },
             h(SettingRow, {
               title: account.name + (account.id === activeId ? ' · 当前' : ''),
-              description: (account.configured === true
-                ? 'token 已配置（' + (account.source ?? '未知') + '）'
-                : '未配置 token') + ' · ' + account.tokenRef,
+              description: '凭据引用 · ' + account.tokenRef + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ''),
             }, h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' } },
               h('button', {
                 className: 'ink-set-btn', type: 'button',
                 title: '是否出现在左侧监视组件',
                 onClick: () => void toggleSidebar(account),
               }, account.sidebar !== false ? '左侧栏显示中' : '左侧栏已隐藏'),
-              h('button', {
-                className: 'ink-set-btn', type: 'button',
-                onClick: () => setEditingAccount(editingAccount === account.id ? null : account.id),
-              }, '更换 token'),
               account.id === 'default'
                 ? null
                 : h('button', {
@@ -1778,16 +1850,13 @@ window.__ModuleLoader__.load({
                   onClick: () => void removeAccount(account),
                 }, '删除'),
             )),
-            account.configured !== true || editingAccount === account.id
-              ? h('div', { className: 'ink-set-form' },
-                h(TokenForm, {
-                  account: account.id,
-                  onSaved: async () => {
-                    setEditingAccount(null)
-                    await refreshAccounts()
-                  },
-                }))
-              : null,
+            h('div', { className: 'ink-set-form' },
+              h(KeyField, {
+                key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
+                account: account.id,
+                credential: account,
+                onSaved: async () => { await refreshAccounts() },
+              })),
           )),
           adding
             ? h('div', { className: 'ink-set-form' },
