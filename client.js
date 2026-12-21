@@ -501,9 +501,11 @@ window.__ModuleLoader__.load({
 .ink-side-tool:disabled{opacity:.45;cursor:default}
 .ink-side-tool-busy svg{animation:ink-spin .9s linear infinite}
 .ink-side-main{display:flex;align-items:center;gap:10px}
-.ink-ring{display:flex;align-items:center;justify-content:center;flex:0 0 60px;width:60px;height:60px;padding:0;border:none;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer;border-radius:50%}
+.ink-ring{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:0 0 58px;width:58px;padding:2px 0;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
 .ink-ring:hover .ink-ring-num{fill:var(--dsw-alias-brand-primary)}
 .ink-ring-num{font-family:inherit;font-size:13px;font-weight:670;letter-spacing:-.02em}
+.ink-ring-name{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;line-height:12px;color:var(--dsw-alias-label-secondary)}
+.ink-side-main+.ink-side-main{margin-top:8px}
 .ink-side-chart-btn{display:block;flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
 .ink-side-chart-btn:hover .ink-side-legend{color:var(--dsw-alias-label-primary)}
 .ink-side-title{font-weight:640}
@@ -1520,7 +1522,7 @@ window.__ModuleLoader__.load({
      * the arc length is the remaining share, so a shrinking arc means spending.
      * @param {{ratio: number|null, label: string, tone: string}} props - remaining percent, centre text, tone suffix.
      */
-    function CreditRing({ ratio, label, tone }) {
+    function CreditRing({ ratio, label, tone, size = 60 }) {
       const R = 25
       const CIRCLE = 100 // pathLength normalises the circumference
       const ARC = 75 // 270° of the ring
@@ -1529,7 +1531,7 @@ window.__ModuleLoader__.load({
         : tone === '-warn' ? 'var(--dsw-alias-state-warn-primary)'
           : 'var(--dsw-alias-brand-primary)'
       return h('svg', {
-        width: 60, height: 60, viewBox: '0 0 64 64', role: 'img',
+        width: size, height: size, viewBox: '0 0 64 64', role: 'img',
         'aria-label': '剩余墨点占比 ' + (ratio === null ? '未知' : ratio.toFixed(0) + '%'),
         style: { color: 'var(--dsw-alias-label-secondary)' },
       },
@@ -1548,23 +1550,79 @@ window.__ModuleLoader__.load({
         h('text', {
           x: 32, y: 32, className: 'ink-ring-num', 'text-anchor': 'middle',
           'dominant-baseline': 'central', fill: 'currentColor',
+          style: { fontSize: Math.round(size * 0.22) + 'px' },
         }, label),
       )
     }
 
     /**
-     * One account's sidebar block: credit balance plus the recent TPM / RPM shape.
-     *
-     * The composer chip this replaces was scoped to one conversation, but credit
-     * and rate limits are account-wide — they belong to the shell, not a Session.
-     * @param {{account: object, wide: boolean, active: boolean, onPick: () => void, onOpen: (section?: string) => void}} props - account row, rail state, selection and opener.
+     * Sidebar data for a set of accounts: `/state` and the recent TPM/RPM series
+     * keyed by account id. Hooks cannot be called in a loop, so one effect fetches
+     * every account at once.
+     * @param {string[]} ids - visible account ids.
+     * @returns {Record<string, any>} state response by account id.
      */
-    function SidebarAccount({ account, wide, active, onPick, onOpen }) {
-      const view = useSnapshot(account.id)
-      const state = view.snapshot?.state
-      const health = healthOf(view.snapshot)
-      const rates = useRates('minutes=60', state?.lastSync?.at ?? 0, account.id)
+    function useAccountStates(ids) {
+      const key = ids.join(',')
+      const [byId, setById] = React.useState({})
+      React.useEffect(() => {
+        let disposed = false
+        const load = async () => {
+          const list = key === '' ? [] : key.split(',')
+          const entries = await Promise.all(list.map(async (id) => {
+            try {
+              return [id, await getJson(apiPath('/state', id))]
+            } catch {
+              return [id, null]
+            }
+          }))
+          if (!disposed) setById(Object.fromEntries(entries))
+        }
+        void load()
+        const timer = setInterval(() => { if (!disposed) void load() }, POLL_MS)
+        const unsubscribe = snapshotRefresh.subscribe(() => { if (!disposed) void load() })
+        return () => {
+          disposed = true
+          clearInterval(timer)
+          unsubscribe()
+        }
+      }, [key])
+      return byId
+    }
 
+    /** 同上，取每个账号近 1 小时的 TPM/RPM（侧栏迷你折线用）。 */
+    function useAccountRates(ids) {
+      const key = ids.join(',')
+      const [byId, setById] = React.useState({})
+      React.useEffect(() => {
+        let disposed = false
+        const load = async () => {
+          const list = key === '' ? [] : key.split(',')
+          const entries = await Promise.all(list.map(async (id) => {
+            try {
+              const body = await getJson(apiPath('/rates?minutes=60', id))
+              return [id, body?.rates ?? null]
+            } catch {
+              return [id, null]
+            }
+          }))
+          if (!disposed) setById(Object.fromEntries(entries))
+        }
+        void load()
+        const timer = setInterval(() => { if (!disposed) void load() }, 30000)
+        const unsubscribe = snapshotRefresh.subscribe(() => { if (!disposed) void load() })
+        return () => {
+          disposed = true
+          clearInterval(timer)
+          unsubscribe()
+        }
+      }, [key])
+      return byId
+    }
+
+    /** 侧栏里一个账号的一行：左边是（缩小后的）余额环和环下的账号名，右边是迷你折线。 */
+    function SidebarAccountRow({ account, snapshot, ratesData, wide, onPick, onOpen }) {
+      const state = snapshot?.state
       const credential = state?.credential ?? { configured: false }
       const remaining = state?.balance?.remainingCredits ?? null
       const packages = Array.isArray(state?.packages) ? state.packages : []
@@ -1584,8 +1642,8 @@ window.__ModuleLoader__.load({
         if (buckets.length === 0 || data?.rpmLimit === null) return null
         return Math.max(...buckets.map((bucket) => (bucket.requests / data.rpmLimit) * 100))
       }
-      const tpmPeak = tpmPct(rates.data)
-      const rpmPeak = rpmPct(rates.data)
+      const tpmPeak = tpmPct(ratesData)
+      const rpmPeak = rpmPct(ratesData)
       const nearLimit = Math.max(tpmPeak ?? 0, rpmPeak ?? 0) >= 70
 
       // 从侧栏打开看板/卡片时，先把这个账号切成主面板当前账号。
@@ -1598,84 +1656,51 @@ window.__ModuleLoader__.load({
         // Collapsed rail: one glyph per visible account, tooltip carries the number.
         return h('button', {
           className: 'ink-rail', type: 'button', onClick: () => open('top'),
-          title: (account.name ?? '端砚墨点') + ' · ' + (credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置'),
+          title: account.name + ' · ' + (credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置'),
         },
           h('span', { className: 'ink-rail-dot ' + (nearLimit ? 'ink-rail-dot-hot' : '') }),
           credential.configured === true ? h('span', { className: 'ink-rail-num' }, fmt(remaining)) : h('span', { className: 'ink-rail-num' }, '—'),
         )
       }
 
-      const clockOf = (at) => {
-        const date = new Date(at)
-        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
-      }
-      const [syncing, setSyncing] = React.useState(false)
-      const runSync = async () => {
-        if (syncing) return
-        setSyncing(true)
-        try {
-          await view.refresh(true)
-        } finally {
-          setSyncing(false)
-        }
-      }
-
-      return h('div', { className: 'ink-side' + (active === true ? ' ink-side-active' : '') },
-        h('style', null, CSS),
-        h('div', { className: 'ink-side-head' },
-          h('div', { className: 'ink-side-headmain' },
-            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
-            h('span', { className: 'ink-side-title' }, account.name ?? '端砚墨点'),
-            h('span', { className: 'ink-grow' }),
-            h('span', { className: 'ink-side-status' },
-              state?.lastSync ? '同步于 ' + clockOf(state.lastSync.at) : health.label),
-          ),
-          h('div', { className: 'ink-side-tools' },
-            h('button', {
-              className: 'ink-side-tool' + (syncing ? ' ink-side-tool-busy' : ''), type: 'button',
-              title: syncing ? '同步中…' : '立即同步',
-              'aria-label': syncing ? '同步中' : '立即同步',
-              disabled: syncing || credential.configured !== true,
-              onClick: runSync,
-            }, syncIcon(syncing)),
-            h('button', {
-              className: 'ink-side-tool', type: 'button',
-              title: '设置', 'aria-label': '端砚墨点设置',
-              onClick: openSettingsDialog,
-            }, gearIcon()),
-          ),
+      return h('div', { className: 'ink-side-main' },
+        h('button', {
+          className: 'ink-ring', type: 'button', onClick: () => open('top'),
+          title: account.name + (credential.configured === true
+            ? ' · 剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total))
+            : ' · 墨点未配置') + ' · 打开看板',
+        },
+          h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio), size: 46 }),
+          h('span', { className: 'ink-ring-name', title: account.name }, account.name),
         ),
-
         credential.configured !== true
           ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
-          : h('div', { className: 'ink-side-main' },
-            h('button', {
-              className: 'ink-ring', type: 'button', onClick: () => open('top'),
-              title: '剩余墨点 ' + fmt(remaining) + (total === null ? '' : ' / ' + fmt(total)) + ' · 打开看板',
-            },
-              h(CreditRing, { ratio: remainingRatio, label: fmtCompact(remaining), tone: toneOf(usedRatio) }),
-            ),
-            h('button', {
-              className: 'ink-side-chart-btn', type: 'button', onClick: () => open('rates'),
-              title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
-            },
-              h('div', { className: 'ink-side-chart-wrap' },
-                h(MiniRates, { data: rates.data, height: 42 }),
-                h('div', { className: 'ink-side-legend' },
-                  h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
-                    h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
-                    'TPM ' + (tpmPeak === null ? '—' : tpmPeak.toFixed(0) + '%')),
-                  h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
-                    h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
-                    'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
-                )),
-            ),
+          : h('button', {
+            className: 'ink-side-chart-btn', type: 'button', onClick: () => open('rates'),
+            title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
+          },
+            h('div', { className: 'ink-side-chart-wrap' },
+              h(MiniRates, { data: ratesData, height: 42 }),
+              h('div', { className: 'ink-side-legend' },
+                h('span', { className: 'ink-legend-item' + (tpmPeak !== null && tpmPeak >= 90 ? ' ink-hot' : tpmPeak !== null && tpmPeak >= 70 ? ' ink-warm' : '') },
+                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[0] } }),
+                  'TPM ' + (tpmPeak === null ? '—' : tpmPeak.toFixed(0) + '%')),
+                h('span', { className: 'ink-legend-item' + (rpmPeak !== null && rpmPeak >= 90 ? ' ink-hot' : rpmPeak !== null && rpmPeak >= 70 ? ' ink-warm' : '') },
+                  h('span', { className: 'ink-legend-dot', style: { background: SERIES_COLORS[1] } }),
+                  'RPM ' + (rpmPeak === null ? '—' : rpmPeak.toFixed(0) + '%')),
+              )),
           ),
       )
     }
 
+    /** 健康度取最差的那个：error > warn > idle > ok。 */
+    const TONE_RANK = { ok: 0, idle: 1, warn: 2, error: 3 }
+
     /**
-     * Sidebar-foot summary: one block per account the settings page shows here.
+     * Sidebar-foot summary: credit balance plus the recent TPM / RPM shape for
+     * every account the settings page shows here. One 「端砚墨点」 header is
+     * shared; each account is a row with its ring (account name beneath it) and
+     * mini chart.
      * @param {{wide: boolean, onOpen: (section?: string) => void}} props - owner row state and the panel opener.
      */
     function SidebarSummary({ wide, onOpen }) {
@@ -1684,7 +1709,9 @@ window.__ModuleLoader__.load({
       const snapshot = view.snapshot
       const accounts = snapshot?.accounts ?? []
       const visible = accounts.filter((account) => account.sidebar !== false)
-      const activeId = resolveAccount(accounts, accountChoice)
+      const states = useAccountStates(visible.map((account) => account.id))
+      const rates = useAccountRates(visible.map((account) => account.id))
+      const [syncing, setSyncing] = React.useState(false)
 
       if (visible.length === 0) {
         if (!wide) {
@@ -1701,15 +1728,81 @@ window.__ModuleLoader__.load({
               h('span', { className: 'ink-side-status' }, snapshot === null ? '读取中' : '没有账号'))))
       }
 
-      return h(React.Fragment, null,
-        ...visible.map((account) => h(SidebarAccount, {
+      if (!wide) {
+        return h(React.Fragment, null,
+          ...visible.map((account) => h(SidebarAccountRow, {
+            key: account.id,
+            account,
+            snapshot: states[account.id],
+            ratesData: rates[account.id],
+            wide: false,
+            onPick: () => pickAccount(account.id),
+            onOpen,
+          })))
+      }
+
+      // 头部只出现一次：健康度取所有可见账号里最差的，同步时间取最旧的一次。
+      const health = visible
+        .map((account) => healthOf(states[account.id]))
+        .reduce((left, right) => (TONE_RANK[left.tone] ?? 0) >= (TONE_RANK[right.tone] ?? 0) ? left : right,
+          { tone: 'ok', label: '已同步' })
+      const syncTimes = visible
+        .map((account) => states[account.id]?.state?.lastSync?.at)
+        .filter((at) => typeof at === 'number')
+      const syncedAt = syncTimes.length === 0 ? null : Math.min(...syncTimes)
+      const configuredCount = visible.filter((account) =>
+        (states[account.id]?.state?.credential?.configured ?? account.configured) === true).length
+      const clockOf = (at) => {
+        const date = new Date(at)
+        return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
+      }
+
+      const runSync = async () => {
+        if (syncing) return
+        setSyncing(true)
+        try {
+          await Promise.all(visible.map((account) => sendJson(apiPath('/sync', account.id), 'POST').catch(() => null)))
+          snapshotRefresh.emit()
+        } finally {
+          setSyncing(false)
+        }
+      }
+
+      return h('div', { className: 'ink-side' },
+        h('style', null, CSS),
+        h('div', { className: 'ink-side-head' },
+          h('div', { className: 'ink-side-headmain' },
+            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
+            h('span', { className: 'ink-side-title' }, '端砚墨点'),
+            h('span', { className: 'ink-grow' }),
+            h('span', { className: 'ink-side-status' },
+              syncedAt === null ? health.label : '同步于 ' + clockOf(syncedAt)),
+          ),
+          h('div', { className: 'ink-side-tools' },
+            h('button', {
+              className: 'ink-side-tool' + (syncing ? ' ink-side-tool-busy' : ''), type: 'button',
+              title: syncing ? '同步中…' : '立即同步（左侧栏显示的账号）',
+              'aria-label': syncing ? '同步中' : '立即同步',
+              disabled: syncing || configuredCount === 0,
+              onClick: runSync,
+            }, syncIcon(syncing)),
+            h('button', {
+              className: 'ink-side-tool', type: 'button',
+              title: '设置', 'aria-label': '端砚墨点设置',
+              onClick: openSettingsDialog,
+            }, gearIcon()),
+          ),
+        ),
+        ...visible.map((account) => h(SidebarAccountRow, {
           key: account.id,
           account,
-          wide,
-          active: account.id === activeId,
+          snapshot: states[account.id],
+          ratesData: rates[account.id],
+          wide: true,
           onPick: () => pickAccount(account.id),
           onOpen,
-        })))
+        })),
+      )
     }
 
     /**
