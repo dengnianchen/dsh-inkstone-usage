@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.11
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.1
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,6 +153,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-beta.1` — 0.2.0 首个 beta：此前 alpha 累计的功能已稳定（多账号同步与切换、按账号的 token 掩码字段、左侧栏多账号布局、模型颜色统一、设置页交互对齐 DSH 模型设置、主面板固定标题行与滚动阴影），无代码改动。
 - `0.2.0-alpha.11` — 固定标题行的滚动阴影更明显：`box-shadow` 加深，并在标题行下方加一层 14px 的渐隐暗色渐变（深色主题下也能看清）。
 - `0.2.0-alpha.10` — 主面板的固定标题行在内容向下滚动后显示底部分隔线和阴影，滚回顶部时隐去。
 - `0.2.0-alpha.9` — 墨点用量主面板把顶部那行（端砚墨点 / 账号切换 / 同步时间 / 时间窗口 / 立即同步）固定在顶部，向下滚动看板时不再滚走；未滚动时的留白与原先一致。
