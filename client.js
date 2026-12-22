@@ -426,7 +426,8 @@ window.__ModuleLoader__.load({
 .ink-steps{margin:0;padding-left:16px;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
 .ink-dash{box-sizing:border-box;width:100%;height:100%;overflow:auto;padding:0 32px 48px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit}
 .ink-dash-inner{max-width:940px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
-.ink-dash-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:28px 0 10px;margin:0 0 -10px;background:var(--dsw-alias-bg-base)}
+.ink-dash-head{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding:28px 0 10px;margin:0 0 -10px;background:var(--dsw-alias-bg-base);border-bottom:.5px solid transparent;transition:border-color .15s ease,box-shadow .15s ease}
+.ink-dash-head-stuck{border-bottom-color:var(--dsw-alias-border-l2);box-shadow:0 10px 14px -10px rgba(0,0,0,.35)}
 .ink-dash-title{font-size:18px;font-weight:660;letter-spacing:-.01em}
 .ink-dash-meta{font-size:12px;color:var(--dsw-alias-label-secondary)}
 .ink-dash-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
@@ -2279,6 +2280,7 @@ window.__ModuleLoader__.load({
         return map
       }, [modelStats.data])
       const [detailId, setDetailId] = React.useState(null)
+      const [dashScrolled, setDashScrolled] = React.useState(false)
       // TPM/RPM 跟随大时间窗口与它的分辨率，不再有独立的时间窗开关。
       const rates = useRates('span=' + span, snapshot?.state?.lastSync?.at ?? reload, activeId)
       const logs = useLogs({ page, pageSize, model, status, span, reload, account: activeId })
@@ -2345,10 +2347,16 @@ window.__ModuleLoader__.load({
           row.status === 'SUCCEEDED' ? '成功' : (row.status ?? '—')),
       ))
 
-      return h('div', { className: 'ink-dash' + (detailId === null ? '' : ' ink-dash-with-drawer') },
+      return h('div', {
+        className: 'ink-dash' + (detailId === null ? '' : ' ink-dash-with-drawer'),
+        onScroll: (event) => {
+          const next = event.currentTarget.scrollTop > 0
+          setDashScrolled((current) => (current === next ? current : next))
+        },
+      },
         h('style', null, CSS),
         h('div', { className: 'ink-dash-inner' },
-          h('div', { className: 'ink-dash-head' },
+          h('div', { className: 'ink-dash-head' + (dashScrolled ? ' ink-dash-head-stuck' : '') },
             h('span', { className: ('ink-dot ink-dot-' + health.tone).replace('ink-dot-idle', 'ink-dot') }),
             h('span', { className: 'ink-dash-title' }, '端砚墨点'),
             accounts.length > 1

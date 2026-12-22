@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.9
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-alpha.10
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,6 +153,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-alpha.10` — 主面板的固定标题行在内容向下滚动后显示底部分隔线和阴影，滚回顶部时隐去。
 - `0.2.0-alpha.9` — 墨点用量主面板把顶部那行（端砚墨点 / 账号切换 / 同步时间 / 时间窗口 / 立即同步）固定在顶部，向下滚动看板时不再滚走；未滚动时的留白与原先一致。
 - `0.2.0-alpha.8` — 侧栏余额环调整：圆环 46→54px、环内数字 10→13px；裁剪掉圆环底部缺口处的多余留白并取消与账号名之间的间距，账号名紧贴环下方。
 - `0.2.0-alpha.7` — 设置页账号区细节：去掉 token 编辑时的「回车或失焦保存…」提示行；「添加账号」改为整宽虚线按钮（+ 图标，样式同「添加模型提供商」）；账号名与 token 掩码字号缩至 13px（作为「账号」下的内容）。
