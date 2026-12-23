@@ -1862,7 +1862,6 @@ window.__ModuleLoader__.load({
       const visible = accounts.filter((account) => account.sidebar !== false)
       const states = useAccountStates(visible.map((account) => account.id))
       const rates = useAccountRates(visible.map((account) => account.id))
-      const [syncing, setSyncing] = React.useState(false)
 
       if (visible.length === 0) {
         if (!wide) {
@@ -1901,22 +1900,9 @@ window.__ModuleLoader__.load({
         .map((account) => states[account.id]?.state?.lastSync?.at)
         .filter((at) => typeof at === 'number')
       const syncedAt = syncTimes.length === 0 ? null : Math.min(...syncTimes)
-      const configuredCount = visible.filter((account) =>
-        (states[account.id]?.state?.credential?.configured ?? account.configured) === true).length
       const clockOf = (at) => {
         const date = new Date(at)
         return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
-      }
-
-      const runSync = async () => {
-        if (syncing) return
-        setSyncing(true)
-        try {
-          await Promise.all(visible.map((account) => sendJson(apiPath('/sync', account.id), 'POST').catch(() => null)))
-          snapshotRefresh.emit()
-        } finally {
-          setSyncing(false)
-        }
       }
 
       return h('div', { className: 'ink-side' },
@@ -1930,13 +1916,6 @@ window.__ModuleLoader__.load({
               syncedAt === null ? health.label : '同步于 ' + clockOf(syncedAt)),
           ),
           h('div', { className: 'ink-side-tools' },
-            h('button', {
-              className: 'ink-side-tool' + (syncing ? ' ink-side-tool-busy' : ''), type: 'button',
-              title: syncing ? '同步中…' : '立即同步（左侧栏显示的账号）',
-              'aria-label': syncing ? '同步中' : '立即同步',
-              disabled: syncing || configuredCount === 0,
-              onClick: runSync,
-            }, syncIcon(syncing)),
             h('button', {
               className: 'ink-side-tool', type: 'button',
               title: '设置', 'aria-label': '端砚墨点设置',
