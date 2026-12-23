@@ -1322,31 +1322,117 @@ window.__ModuleLoader__.load({
      * 的 owner props 只有 `wide`，所以这里点它自己的设置触发器；找不到就退回合成
      * 设置快捷键（web 预设 Ctrl+Alt+,）。
      */
+    /**
+     * 打开 shell 的设置弹窗并切到「端砚墨点」分区。
+     *
+     * DSH 0.3 起设置入口在账号菜单里（不再有单独的设置按钮），所以首选 shell 的
+     * shortcuts 服务执行 `settings.open` 命令；拿不到该服务时退回 DOM：独立的
+     * 设置按钮 → 账号菜单 → 旧快捷键，最后轮询等待分区标签出现。
+     */
     function openSettingsDialog() {
       const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim()
       const isSettings = (el) => /^(设置|設定|Settings|Configuración|Paramètres|Einstellungen)$/i.test(labelOf(el))
-      const trigger = [...document.querySelectorAll('button[aria-haspopup="dialog"], button[aria-haspopup="menu"]')]
-        .find(isSettings)
-      if (trigger !== undefined) {
-        trigger.click()
-      } else {
+      const findTab = () => [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')]
+        .find((el) => (el.textContent || '').trim() === '端砚墨点')
+
+      // 设置已经开着：直接切分区，别再触发 shortcut（modal 为 settings 时那条命令会把它关掉）。
+      const existing = findTab()
+      if (existing !== undefined) {
+        existing.click()
+        return
+      }
+
+      // 弹窗是异步渲染的：轮询等待出现后再切到本插件分区。
+      const pickSection = (onMissing) => {
+        let tries = 0
+        const tick = () => {
+          const tab = findTab()
+          if (tab !== undefined) {
+            tab.click()
+            return
+          }
+          tries += 1
+          if (tries < 30) {
+            window.setTimeout(tick, 60)
+            return
+          }
+          if (onMissing !== undefined) onMissing()
+        }
+        window.setTimeout(tick, 100)
+      }
+      const keyboardFallback = () => {
         document.dispatchEvent(new KeyboardEvent('keydown', {
           key: ',', code: 'Comma', ctrlKey: true, altKey: true, bubbles: true,
         }))
+        pickSection()
       }
-      // 弹窗是异步渲染的：轮询等待分区列表出现，再切到本插件分区
-      let tries = 0
-      const pickSection = () => {
-        const tab = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')]
-          .find((el) => (el.textContent || '').trim() === '端砚墨点')
-        if (tab !== undefined) {
-          tab.click()
+      const tryMenu = () => {
+        const menu = [...document.querySelectorAll('button')]
+          .find((el) => /账号菜单|Account menu/.test(labelOf(el)))
+        if (menu === undefined) {
+          keyboardFallback()
           return
         }
-        tries += 1
-        if (tries < 20) window.setTimeout(pickSection, 80)
+        menu.click()
+        let tries = 0
+        const clickItem = () => {
+          const item = [...document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a')]
+            .find(isSettings)
+          if (item !== undefined) {
+            item.click()
+            pickSection()
+            return
+          }
+          tries += 1
+          if (tries < 20) window.setTimeout(clickItem, 60)
+          else keyboardFallback()
+        }
+        window.setTimeout(clickItem, 60)
       }
-      window.setTimeout(pickSection, 120)
+      const tryDomTrigger = () => {
+        const trigger = [...document.querySelectorAll('button[aria-haspopup="dialog"], button[aria-haspopup="menu"]')]
+          .find(isSettings)
+        if (trigger !== undefined) {
+          trigger.click()
+          pickSection(tryMenu)
+          return
+        }
+        tryMenu()
+      }
+
+      // 1) 首选：shortcuts 服务执行 settings.open 命令。
+      let shortcuts
+      try {
+        shortcuts = settingsShortcutsOf?.()
+      } catch {
+        shortcuts = undefined
+      }
+      if (shortcuts !== undefined && shortcuts !== null && typeof shortcuts.invoke === 'function') {
+        try {
+          shortcuts.invoke('settings.open', { modal: null })
+        } catch {
+          tryDomTrigger()
+          return
+        }
+        // 命令被拦截（例如别的弹窗开着）时不会打开：稍等没有分区标签就退回 DOM。
+        let tries = 0
+        const check = () => {
+          const tab = findTab()
+          if (tab !== undefined) {
+            tab.click()
+            return
+          }
+          tries += 1
+          if (tries < 8) {
+            window.setTimeout(check, 60)
+            return
+          }
+          tryDomTrigger()
+        }
+        window.setTimeout(check, 80)
+        return
+      }
+      tryDomTrigger()
     }
 
     /** 旋转箭头图标，用于"立即同步"；busy 时整体旋转。 */
@@ -2610,10 +2696,14 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** shell 的 shortcuts 服务（apply 时绑定）：openSettingsDialog 用它执行 settings.open。 */
+    let settingsShortcutsOf = null
+
     /** The chip under the composer. */
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
+        settingsShortcutsOf = () => ctx.get('shortcuts')
         /** Open the dashboard as the shell's main panel. */
         const openDashboard = (section) => {
           const layout = ctx.get('layout')
