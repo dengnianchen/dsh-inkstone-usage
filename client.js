@@ -1325,11 +1325,36 @@ window.__ModuleLoader__.load({
     /**
      * 打开 shell 的设置弹窗并切到「端砚墨点」分区。
      *
-     * DSH 0.3 起设置入口在账号菜单里（不再有单独的设置按钮），所以首选 shell 的
-     * shortcuts 服务执行 `settings.open` 命令；拿不到该服务时退回 DOM：独立的
-     * 设置按钮 → 账号菜单 → 旧快捷键，最后轮询等待分区标签出现。
+     * 首选：设置面板的 store 句柄挂在 `sidebar.settings` 这个 slot 的注册条目上
+     * （entry.store），从 slot ledger 取出实例后调 `actions.openSection(本插件分区
+     * id)` 一步到位——不经过账号菜单、不触发快捷键，也就没有闪一下的问题。
+     * 拿不到句柄时退回：shortcuts 服务 → 独立设置按钮 → 账号菜单 → 旧快捷键，
+     * 再轮询分区标签出现。
      */
     function openSettingsDialog() {
+      try {
+        const slots = settingsSlotsOf?.()
+        for (const entry of slots?.entriesOfSlot?.('sidebar.settings') ?? []) {
+          // ledger 把注册时的 store 留在 entry 上；options 里是 JSON 化简版，没有句柄。
+          const declaration = entry?.store ?? entry?.options?.store
+          if (declaration === undefined) continue
+          const handle = typeof declaration === 'function' ? declaration() : declaration
+          const instance = typeof handle?.create === 'function' ? handle.create() : handle
+          const actions = instance?.actions
+          if (actions === undefined) continue
+          if (typeof actions.openSection === 'function') {
+            actions.openSection(PANEL_ID)
+            return
+          }
+          if (typeof actions.open === 'function') {
+            actions.open()
+            return
+          }
+        }
+      } catch {
+        // 拿不到 shell 的 store 句柄时走下面的回退路径。
+      }
+
       const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim()
       const isSettings = (el) => /^(设置|設定|Settings|Configuración|Paramètres|Einstellungen)$/i.test(labelOf(el))
       const findTab = () => [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')]
@@ -2696,14 +2721,17 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** shell 的 shortcuts 服务（apply 时绑定）：openSettingsDialog 用它执行 settings.open。 */
+    /** shell 的 shortcuts 服务（apply 时绑定）：openSettingsDialog 的回退路径用。 */
     let settingsShortcutsOf = null
+    /** shell 的 slots 服务（apply 时绑定）：从中读设置面板的 store 句柄。 */
+    let settingsSlotsOf = null
 
     /** The chip under the composer. */
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
         settingsShortcutsOf = () => ctx.get('shortcuts')
+        settingsSlotsOf = () => ctx.slots
         /** Open the dashboard as the shell's main panel. */
         const openDashboard = (section) => {
           const layout = ctx.get('layout')

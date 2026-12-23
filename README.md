@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.2
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.3
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,6 +153,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-beta.3` — 左侧栏组件的「设置」按钮改为直接从 shell 设置面板的 slot store 句柄（`sidebar.settings` 条目的 `store`）调用 `actions.openSection('inkstone-usage')`，一步打开本插件设置分区，不再经过账号菜单（不再闪一下）；拿不到句柄时才退回快捷键 / 账号菜单 / 旧快捷键。
 - `0.2.0-beta.2` — 修左侧栏组件的「设置」按钮没反应：DSH 0.3 起设置入口移到了账号菜单里，原实现只找独立的设置按钮。现在优先调用 shell 的 `shortcuts` 服务执行 `settings.open` 命令，再依次退回设置按钮 / 账号菜单 / 旧快捷键，最后切到「端砚墨点」分区；设置已打开时直接切分区而不是触发 shortcut。
 - `0.2.0-beta.1` — 0.2.0 首个 beta：此前 alpha 累计的功能已稳定（多账号同步与切换、按账号的 token 掩码字段、左侧栏多账号布局、模型颜色统一、设置页交互对齐 DSH 模型设置、主面板固定标题行与滚动阴影），无代码改动。
 - `0.2.0-alpha.11` — 固定标题行的滚动阴影更明显：`box-shadow` 加深，并在标题行下方加一层 14px 的渐隐暗色渐变（深色主题下也能看清）。
