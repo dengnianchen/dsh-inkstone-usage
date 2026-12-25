@@ -29,7 +29,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.5
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.6
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
@@ -153,6 +153,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-beta.6` — 设置页账号列表按账号分别读取同步状态，登录态失效的账号在其 uaa-token 字段下方显示红色小字「登录态失效」。
 - `0.2.0-beta.5` — 左侧面板优化：端砚墨点旁的小圆点悬停显示各账号当前状态（已同步 / 未配置 / 登录态失效 / 同步失败原因）；登录态失效或未配置时面板主体换成提示与全宽按钮，点击直接打开「设置 → 端砚墨点」更新/填写 uaa-token；折叠窄条时登录态失效的状态点变红。
 - `0.2.0-beta.4` — 去掉左侧栏组件标题行的「立即同步」按钮（更新图标），只保留设置按钮与同步时间；主面板的立即同步按钮保持不变。
 - `0.2.0-beta.3` — 左侧栏组件的「设置」按钮改为直接从 shell 设置面板的 slot store 句柄（`sidebar.settings` 条目的 `store`）调用 `actions.openSection('inkstone-usage')`，一步打开本插件设置分区，不再经过账号菜单（不再闪一下）；拿不到句柄时才退回快捷键 / 账号菜单 / 旧快捷键。

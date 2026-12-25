@@ -402,6 +402,7 @@ window.__ModuleLoader__.load({
 .ink-key-field{display:flex;align-items:center;gap:8px;min-height:36px;width:100%}
 .ink-acct{padding:16px 0 12px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .ink-acct-head{display:flex;align-items:center;gap:6px}
+.ink-acct-expired{margin-top:3px;font-size:11px;line-height:16px;color:var(--dsw-alias-state-error-primary)}
 .ink-acct-head .ink-row-title{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:20px;font-weight:500}
 .ink-add-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-width:180px;height:44px;margin-top:12px;padding:0 14px;border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-xl,12px);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:22px;cursor:pointer}
 .ink-add-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
@@ -2000,6 +2001,7 @@ window.__ModuleLoader__.load({
       const view = useSnapshot(accountChoice)
       const snapshot = view.snapshot
       const accounts = snapshot?.accounts ?? []
+      const accountStates = useAccountStates(accounts.map((account) => account.id))
       const activeId = resolveAccount(accounts, accountChoice)
       const state = snapshot?.state
       const health = healthOf(snapshot)
@@ -2132,6 +2134,10 @@ window.__ModuleLoader__.load({
               credential: account,
               onSaved: async () => { await refreshAccounts() },
             }),
+            accountStates[account.id]?.state?.credential?.expired === true
+              || (account.id === activeId && state?.credential?.expired === true)
+              ? h('div', { className: 'ink-acct-expired', role: 'status' }, '登录态失效')
+              : null,
           )),
           adding
             ? h('div', { className: 'ink-set-form' },
