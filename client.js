@@ -520,6 +520,11 @@ window.__ModuleLoader__.load({
 .ink-ring-num{font-family:inherit;font-size:13px;font-weight:670;letter-spacing:-.02em}
 .ink-ring-name{max-width:58px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9.5px;line-height:12px;color:var(--dsw-alias-label-secondary)}
 .ink-side-main+.ink-side-main{margin-top:8px}
+.ink-side-expired{display:flex;flex-direction:column;gap:6px;padding:4px 0}
+.ink-side-expired-title{font-size:11px;font-weight:600;color:var(--dsw-alias-label-primary)}
+.ink-side-full-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;width:100%;height:30px;padding:0 10px;border:none;border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;line-height:16px;cursor:pointer}
+.ink-side-full-btn:hover{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2))}
+.ink-rail-dot-error{background:var(--dsw-alias-state-error-primary)}
 .ink-side-chart-btn{display:block;flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:6px}
 .ink-side-chart-btn:hover .ink-side-legend{color:var(--dsw-alias-label-primary)}
 .ink-side-title{font-weight:640}
@@ -1802,15 +1807,36 @@ window.__ModuleLoader__.load({
         onPick()
         onOpen(section)
       }
+      const expired = credential.expired === true
+      const missing = credential.configured !== true
 
       if (!wide) {
         // Collapsed rail: one glyph per visible account, tooltip carries the number.
+        const problem = expired ? '登录态失效' : missing ? '墨点未配置' : ''
         return h('button', {
           className: 'ink-rail', type: 'button', onClick: () => open('top'),
-          title: account.name + ' · ' + (credential.configured === true ? '剩余墨点 ' + fmt(remaining) : '墨点未配置'),
+          title: account.name + ' · ' + (problem !== '' ? problem : '剩余墨点 ' + fmt(remaining)),
         },
-          h('span', { className: 'ink-rail-dot ' + (nearLimit ? 'ink-rail-dot-hot' : '') }),
-          credential.configured === true ? h('span', { className: 'ink-rail-num' }, fmt(remaining)) : h('span', { className: 'ink-rail-num' }, '—'),
+          h('span', { className: 'ink-rail-dot ' + (expired ? 'ink-rail-dot-error' : nearLimit ? 'ink-rail-dot-hot' : '') }),
+          h('span', { className: 'ink-rail-num' }, missing ? '—' : fmt(remaining)),
+        )
+      }
+
+      // 登录态失效 / 未配置时，主体不再是余额与折线，换成提示 + 全宽按钮直达设置页。
+      if (expired || missing) {
+        return h('div', { className: 'ink-side-expired' },
+          h('div', { className: 'ink-side-expired-title' }, account.name),
+          h('div', { className: 'ink-side-note' },
+            expired
+              ? '端砚登录态已失效，请重新登录后更新 uaa-token。'
+              : '还没有配置 uaa-token。'),
+          h('button', {
+            className: 'ink-side-full-btn', type: 'button',
+            onClick: () => {
+              onPick()
+              openSettingsDialog()
+            },
+          }, expired ? '去设置更新 uaa-token' : '去设置填写 uaa-token'),
         )
       }
 
@@ -1904,12 +1930,21 @@ window.__ModuleLoader__.load({
         const date = new Date(at)
         return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0')
       }
+      // 小圆点的悬停提示：逐个账号给出状态；失败时带上平台/接口的原始原因。
+      const statusTip = visible.map((account) => {
+        const snapshot = states[account.id]
+        const accountHealth = healthOf(snapshot)
+        const sync = snapshot?.state?.lastSync
+        const reason = sync?.ok === false ? (sync.message ?? sync.kind) : null
+        return account.name + '：' + accountHealth.label + (reason === null || reason === undefined ? '' : '（' + reason + '）')
+      }).join('\n')
 
       return h('div', { className: 'ink-side' },
         h('style', null, CSS),
         h('div', { className: 'ink-side-head' },
           h('div', { className: 'ink-side-headmain' },
-            h('span', { className: 'ink-dot ink-dot-' + health.tone }),
+            h(HoverTip, { tip: statusTip },
+              h('span', { className: 'ink-dot ink-dot-' + health.tone, 'aria-label': statusTip })),
             h('span', { className: 'ink-side-title' }, '端砚墨点'),
             h('span', { className: 'ink-grow' }),
             h('span', { className: 'ink-side-status' },
