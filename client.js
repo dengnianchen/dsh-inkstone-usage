@@ -27,6 +27,8 @@ window.__ModuleLoader__.load({
     const POLL_MS = 20000
     /** Global panel id: the left sidebar row and the `main` slot body share it. */
     const PANEL_ID = 'inkstone-usage'
+    /** Package name the Plugins page keys this bundle's detail page by. */
+    const PACKAGE_NAME = '@dyapple/dsh-inkstone-usage'
 
     // ── formatting ──────────────────────────────────────────────────────────
 
@@ -1321,149 +1323,25 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /**
-     * 打开 shell 的设置弹窗并切到本插件分区。
-     *
-     * shell 只把 openSettings 给了 `sidebar.settings` 的占用者，`sidebar.footer.action`
-     * 的 owner props 只有 `wide`，所以这里点它自己的设置触发器；找不到就退回合成
-     * 设置快捷键（web 预设 Ctrl+Alt+,）。
-     */
-    /**
-     * 打开 shell 的设置弹窗并切到「端砚墨点」分区。
-     *
-     * 首选：设置面板的 store 句柄挂在 `sidebar.settings` 这个 slot 的注册条目上
-     * （entry.store），从 slot ledger 取出实例后调 `actions.openSection(本插件分区
-     * id)` 一步到位——不经过账号菜单、不触发快捷键，也就没有闪一下的问题。
-     * 拿不到句柄时退回：shortcuts 服务 → 独立设置按钮 → 账号菜单 → 旧快捷键，
-     * 再轮询分区标签出现。
-     */
+    /** Open this plugin's detail page in the Plugins panel, on its Settings tab. */
     function openSettingsDialog() {
       try {
-        const slots = settingsSlotsOf?.()
-        for (const entry of slots?.entriesOfSlot?.('sidebar.settings') ?? []) {
-          // ledger 把注册时的 store 留在 entry 上；options 里是 JSON 化简版，没有句柄。
-          const declaration = entry?.store ?? entry?.options?.store
-          if (declaration === undefined) continue
-          const handle = typeof declaration === 'function' ? declaration() : declaration
-          const instance = typeof handle?.create === 'function' ? handle.create() : handle
-          const actions = instance?.actions
-          if (actions === undefined) continue
-          if (typeof actions.openSection === 'function') {
-            actions.openSection(PANEL_ID)
-            return
-          }
-          if (typeof actions.open === 'function') {
-            actions.open()
-            return
-          }
+        const navigation = pluginNavigationOf?.()
+        if (navigation !== undefined && navigation !== null && typeof navigation.openBundle === 'function') {
+          navigation.openBundle(PACKAGE_NAME)
+          return
         }
       } catch {
-        // 拿不到 shell 的 store 句柄时走下面的回退路径。
+        // Fall through to the layout fallback.
       }
-
-      const labelOf = (el) => (el.getAttribute('aria-label') || el.textContent || '').trim()
-      const isSettings = (el) => /^(设置|設定|Settings|Configuración|Paramètres|Einstellungen)$/i.test(labelOf(el))
-      const findTab = () => [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')]
-        .find((el) => (el.textContent || '').trim() === '端砚墨点')
-
-      // 设置已经开着：直接切分区，别再触发 shortcut（modal 为 settings 时那条命令会把它关掉）。
-      const existing = findTab()
-      if (existing !== undefined) {
-        existing.click()
-        return
-      }
-
-      // 弹窗是异步渲染的：轮询等待出现后再切到本插件分区。
-      const pickSection = (onMissing) => {
-        let tries = 0
-        const tick = () => {
-          const tab = findTab()
-          if (tab !== undefined) {
-            tab.click()
-            return
-          }
-          tries += 1
-          if (tries < 30) {
-            window.setTimeout(tick, 60)
-            return
-          }
-          if (onMissing !== undefined) onMissing()
-        }
-        window.setTimeout(tick, 100)
-      }
-      const keyboardFallback = () => {
-        document.dispatchEvent(new KeyboardEvent('keydown', {
-          key: ',', code: 'Comma', ctrlKey: true, altKey: true, bubbles: true,
-        }))
-        pickSection()
-      }
-      const tryMenu = () => {
-        const menu = [...document.querySelectorAll('button')]
-          .find((el) => /账号菜单|Account menu/.test(labelOf(el)))
-        if (menu === undefined) {
-          keyboardFallback()
-          return
-        }
-        menu.click()
-        let tries = 0
-        const clickItem = () => {
-          const item = [...document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a')]
-            .find(isSettings)
-          if (item !== undefined) {
-            item.click()
-            pickSection()
-            return
-          }
-          tries += 1
-          if (tries < 20) window.setTimeout(clickItem, 60)
-          else keyboardFallback()
-        }
-        window.setTimeout(clickItem, 60)
-      }
-      const tryDomTrigger = () => {
-        const trigger = [...document.querySelectorAll('button[aria-haspopup="dialog"], button[aria-haspopup="menu"]')]
-          .find(isSettings)
-        if (trigger !== undefined) {
-          trigger.click()
-          pickSection(tryMenu)
-          return
-        }
-        tryMenu()
-      }
-
-      // 1) 首选：shortcuts 服务执行 settings.open 命令。
-      let shortcuts
       try {
-        shortcuts = settingsShortcutsOf?.()
+        const layout = layoutOf?.()
+        if (layout !== undefined && layout !== null && typeof layout.selectPanel === 'function') {
+          layout.selectPanel('plugins')
+        }
       } catch {
-        shortcuts = undefined
+        // No plugin panel is available in this shell.
       }
-      if (shortcuts !== undefined && shortcuts !== null && typeof shortcuts.invoke === 'function') {
-        try {
-          shortcuts.invoke('settings.open', { modal: null })
-        } catch {
-          tryDomTrigger()
-          return
-        }
-        // 命令被拦截（例如别的弹窗开着）时不会打开：稍等没有分区标签就退回 DOM。
-        let tries = 0
-        const check = () => {
-          const tab = findTab()
-          if (tab !== undefined) {
-            tab.click()
-            return
-          }
-          tries += 1
-          if (tries < 8) {
-            window.setTimeout(check, 60)
-            return
-          }
-          tryDomTrigger()
-        }
-        window.setTimeout(check, 80)
-        return
-      }
-      tryDomTrigger()
     }
 
     /** 旋转箭头图标，用于"立即同步"；busy 时整体旋转。 */
@@ -1837,7 +1715,7 @@ window.__ModuleLoader__.load({
               onPick()
               openSettingsDialog()
             },
-          }, expired ? '去设置更新 uaa-token' : '去设置填写 uaa-token'),
+          }, expired ? '更新 uaa-token' : '填写 uaa-token'),
         )
       }
 
@@ -1852,7 +1730,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'ink-ring-name', title: account.name }, account.name),
         ),
         credential.configured !== true
-          ? h('div', { className: 'ink-side-note' }, '在「设置 → 端砚墨点」里填 token')
+          ? h('div', { className: 'ink-side-note' }, '在「插件 → 端砚墨点」里填 token')
           : h('button', {
             className: 'ink-side-chart-btn', type: 'button', onClick: () => open('rates'),
             title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
@@ -2519,7 +2397,7 @@ window.__ModuleLoader__.load({
 
           credential.configured !== true
             ? h('div', { className: 'ink-dash-meta' },
-              '还没有配置 token，请到「设置 → 端砚墨点」里填写。')
+              '还没有配置 token，请到「插件 → 端砚墨点」里填写。')
             : null,
 
           h('div', { className: 'ink-dash-cards' },
@@ -2741,17 +2619,27 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** shell 的 shortcuts 服务（apply 时绑定）：openSettingsDialog 的回退路径用。 */
-    let settingsShortcutsOf = null
-    /** shell 的 slots 服务（apply 时绑定）：从中读设置面板的 store 句柄。 */
-    let settingsSlotsOf = null
+    /** Cross-plugin navigation to the Plugins panel (bound in apply). */
+    let pluginNavigationOf = null
+    /** Layout service fallback when the Plugins navigation service is absent. */
+    let layoutOf = null
+
+    /** Render the settings page only on this bundle's own Plugins detail page. */
+    function PluginSettingsEntry(props) {
+      const subject = props?.subject
+      if (subject === null || typeof subject !== 'object' || subject.kind !== 'bundle' ||
+          subject.pkg === null || typeof subject.pkg !== 'object' || subject.pkg.name !== PACKAGE_NAME) {
+        return null
+      }
+      return h(SettingsPanel, props)
+    }
 
     /** The chip under the composer. */
     return {
       inject: ['slots', 'layout'],
       apply(ctx) {
-        settingsShortcutsOf = () => ctx.get('shortcuts')
-        settingsSlotsOf = () => ctx.slots
+        pluginNavigationOf = () => ctx.get('pluginNavigation')
+        layoutOf = () => ctx.get('layout')
         /** Open the dashboard as the shell's main panel. */
         const openDashboard = (section) => {
           const layout = ctx.get('layout')
@@ -2812,20 +2700,14 @@ window.__ModuleLoader__.load({
           key: PANEL_ID,
         }, Dashboard)), 'inkstone-usage: dashboard panel')
 
-        // Credential entry and sync history live in Settings, not in the
-        // dashboard: they are configuration and health, not usage data.
-        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
+        // Credential entry and sync history live on this plugin's own page in
+        // the Plugins panel, not in the dashboard: configuration and health,
+        // not usage data.
+        ctx.effect(() => ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+          name: 'plugins.bundle.settings',
           id: PANEL_ID,
           order: 30,
-          label: '端砚墨点',
-        }, SettingsPanel)), 'inkstone-usage: settings page')
-
-        ctx.effect(() => ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
-          name: 'settings.section.icon',
-          id: PANEL_ID,
-          order: 30,
-        }, PanelIcon)), 'inkstone-usage: settings icon')
+        }, PluginSettingsEntry)), 'inkstone-usage: plugin settings page')
       },
     }
   },
