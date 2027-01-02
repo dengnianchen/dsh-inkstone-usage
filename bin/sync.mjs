@@ -28,6 +28,8 @@
  * Flags:
  *   --data-dir <dir>      mirror directory (default <DSH_HOME>/inkstone-usage)
  *   --base-url <url>      console origin override
+ *   --chrome-server-module <path>  headless-chrome-server client module
+ *   --browser-app <name>  headless-chrome-server app for browser-managed accounts
  *   --token-ref <name>    credential reference of the default account
  *                         (default INKSTONE_UAA_TOKEN)
  *   --history-days <n>    days in the range summary (7–31, default 14)
@@ -47,6 +49,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createEngine, resolveConfig } from '../lib/sync.mjs'
 import { accountConfigOf, readAccounts } from '../lib/accounts.mjs'
+import { loadChromeServerClient } from '../lib/browser.mjs'
 
 /** Parse `--flag value` pairs plus boolean switches. */
 function parseArgs(argv) {
@@ -117,6 +120,8 @@ const baseConfig = resolveConfig({
   baseUrl: args['base-url'],
   tokenRef: args['token-ref'],
   historyDays: args['history-days'],
+  chromeServerModule: args['chrome-server-module'],
+  browserApp: args['browser-app'],
 })
 
 const allAccounts = await readAccounts(baseConfig)
@@ -131,20 +136,26 @@ if (accounts.length === 0) {
 /** Run one account with its own config, credential and mirror. */
 async function syncAccount(account) {
   const config = accountConfigOf(baseConfig, account)
-  const tokenOf = async () => {
-    const stored = await tokenFromStore(dshHome, account.tokenRef)
-    if (stored !== undefined) return stored
-    const ambient = process.env[account.tokenRef]
-    return typeof ambient === 'string' && ambient !== '' ? ambient : undefined
-  }
+  const isBrowser = account.auth === 'browser'
+  const client = isBrowser ? await loadChromeServerClient(config.chromeServerModule) : undefined
   const engine = createEngine({
     config,
-    tokenOf,
-    describeCredential: async () => {
-      const stored = await tokenFromStore(dshHome, account.tokenRef)
-      if (stored !== undefined) return { configured: true, source: 'file', writable: true }
-      return { configured: process.env[account.tokenRef] !== undefined, source: 'environment', writable: false }
-    },
+    tokenOf: isBrowser
+      ? undefined
+      : async () => {
+          const stored = await tokenFromStore(dshHome, account.tokenRef)
+          if (stored !== undefined) return stored
+          const ambient = process.env[account.tokenRef]
+          return typeof ambient === 'string' && ambient !== '' ? ambient : undefined
+        },
+    describeCredential: isBrowser
+      ? async () => ({ configured: true, source: 'browser', writable: false })
+      : async () => {
+          const stored = await tokenFromStore(dshHome, account.tokenRef)
+          if (stored !== undefined) return { configured: true, source: 'file', writable: true }
+          return { configured: process.env[account.tokenRef] !== undefined, source: 'environment', writable: false }
+        },
+    ...(isBrowser ? { browserClient: async () => client } : {}),
     log: args.quiet === true ? undefined : (message) => process.stdout.write(`[inkstone] ${account.name}: ${message}\n`),
   })
   await engine.load()

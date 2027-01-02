@@ -618,7 +618,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('div', { className: 'ink-empty' },
-        h('div', { className: 'ink-sub' }, '账号名称只用于显示；每个账号的 token 分开保存在本机 DSH 凭据库。'),
+        h('div', { className: 'ink-sub' }, '额外账号仍需单独填写 uaa-token；默认账号已改用 headless-chrome-server 浏览器登录。'),
         h('input', {
           className: 'ink-input',
           type: 'text',
@@ -819,6 +819,52 @@ window.__ModuleLoader__.load({
           ? null
           : h('div', { className: 'ink-sub' },
             '登录 discovery.intern-ai.org.cn 后，DevTools → Application → Local Storage，复制键 uaa-token 的值；只存在本机 DSH 凭据库。'),
+        error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
+      )
+    }
+
+    /**
+     * 默认账号改为由 headless-chrome-server 浏览器登录托管：不需要也不会再要求
+     * 手动填写 uaa-token。登录窗口由服务打开，成功/超时后自动回到无头模式。
+     */
+    function BrowserLoginField({ account, snapshot, expired, onChanged }) {
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(null)
+      const browser = snapshot?.browser ?? {}
+      const login = browser.login ?? {}
+      const inProgress = login.inProgress === true
+      const last = login.last ?? null
+      const start = async () => {
+        if (busy || inProgress) return
+        setBusy(true)
+        setError(null)
+        try {
+          await sendJson('/browser-login', 'POST')
+          await onChanged()
+        } catch (problem) {
+          setError(problem instanceof Error ? problem.message : String(problem))
+        } finally {
+          setBusy(false)
+        }
+      }
+      let status = '由 headless-chrome-server 管理，无需填写 token'
+      if (inProgress) status = '等待浏览器登录…'
+      else if (last !== null) {
+        status = last.ok === true
+          ? '已通过浏览器登录'
+          : `上次登录未完成：${last.error ?? last.state ?? '未知原因'}`
+      } else if (expired) status = '登录态失效，请重新登录'
+      return h('div', { className: 'ink-key-block' },
+        h('div', { className: 'ink-key-field', style: { justifyContent: 'space-between', gap: '10px' } },
+          h('span', { className: 'ink-key-mask' }, status),
+          h('button', {
+            className: 'ink-btn ink-btn-primary', type: 'button',
+            disabled: busy || inProgress,
+            onClick: () => { void start() },
+          }, busy || inProgress ? '等待登录…' : '打开浏览器登录'),
+        ),
+        h('div', { className: 'ink-sub' },
+          '浏览器窗口由服务打开；扫码/登录成功后自动关闭并回到无头模式，无需从 DevTools 复制 token。'),
         error === null ? null : h('div', { className: 'ink-sub ink-err' }, error),
       )
     }
@@ -1688,6 +1734,7 @@ window.__ModuleLoader__.load({
       }
       const expired = credential.expired === true
       const missing = credential.configured !== true
+      const isBrowser = account?.auth === 'browser'
 
       if (!wide) {
         // Collapsed rail: one glyph per visible account, tooltip carries the number.
@@ -1707,15 +1754,17 @@ window.__ModuleLoader__.load({
           h('div', { className: 'ink-side-expired-title' }, account.name),
           h('div', { className: 'ink-side-note' },
             expired
-              ? '端砚登录态已失效，请重新登录后更新 uaa-token。'
-              : '还没有配置 uaa-token。'),
+              ? (isBrowser ? '端砚登录态已失效，请重新打开浏览器登录。' : '端砚登录态已失效，请重新登录后更新 uaa-token。')
+              : (isBrowser ? '还没有通过浏览器登录端砚账号。' : '还没有配置 uaa-token。')),
           h('button', {
             className: 'ink-side-full-btn', type: 'button',
             onClick: () => {
               onPick()
               openSettingsDialog()
             },
-          }, expired ? '更新 uaa-token' : '填写 uaa-token'),
+          }, isBrowser
+            ? (expired ? '重新登录' : '打开浏览器登录')
+            : (expired ? '更新 uaa-token' : '填写 uaa-token')),
         )
       }
 
@@ -1730,7 +1779,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'ink-ring-name', title: account.name }, account.name),
         ),
         credential.configured !== true
-          ? h('div', { className: 'ink-side-note' }, '在「插件 → 端砚墨点」里填 token')
+          ? h('div', { className: 'ink-side-note' }, isBrowser ? '在「插件 → 端砚墨点」里打开浏览器登录' : '在「插件 → 端砚墨点」里填 token')
           : h('button', {
             className: 'ink-side-chart-btn', type: 'button', onClick: () => open('rates'),
             title: '近 1 小时 TPM / RPM · 点击打开看板并定位到该图表',
@@ -1881,6 +1930,7 @@ window.__ModuleLoader__.load({
       const accounts = snapshot?.accounts ?? []
       const accountStates = useAccountStates(accounts.map((account) => account.id))
       const activeId = resolveAccount(accounts, accountChoice)
+      const activeAccount = accounts.find((account) => account.id === activeId)
       const state = snapshot?.state
       const health = healthOf(snapshot)
       const config = snapshot?.config
@@ -1890,6 +1940,13 @@ window.__ModuleLoader__.load({
       const [adding, setAdding] = React.useState(false)
 
       const history = Array.isArray(state?.syncHistory) ? [...state.syncHistory].reverse() : []
+      const browserLoginActive = snapshot?.browser?.login?.inProgress === true
+
+      React.useEffect(() => {
+        if (!browserLoginActive) return undefined
+        const timer = setInterval(() => { void view.refresh(false) }, 2000)
+        return () => clearInterval(timer)
+      }, [browserLoginActive, view.refresh])
 
       // 从相邻两次同步的间隔反推 cron 的频率（取最近 10 次的中位数，避开手动同步）。
       const observedCadence = (() => {
@@ -1986,8 +2043,10 @@ window.__ModuleLoader__.load({
             h('div', { className: 'ink-acct-head' },
               h('span', { className: 'ink-row-title' }, account.name + (account.id === activeId ? ' · 当前' : '')),
               h(HoverTip, {
-                tip: '凭据引用 · ' + account.tokenRef
-                  + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ' · 未配置'),
+                tip: account.auth === 'browser'
+                  ? '浏览器登录 · headless-chrome-server（' + (snapshot?.browser?.app ?? 'inkstone') + '）'
+                  : '凭据引用 · ' + account.tokenRef
+                    + (account.configured === true ? ' · 来源：' + (account.source ?? '未知') : ' · 未配置'),
               }, h('button', { className: 'ink-help-btn', type: 'button', 'aria-label': '账号凭据信息' }, '?')),
               h('span', { className: 'ink-grow' }),
               h(HoverTip, {
@@ -2006,14 +2065,26 @@ window.__ModuleLoader__.load({
                   onClick: () => void removeAccount(account),
                 }, dshIcon('dsw-icon-trash-outline-regular', 14))),
             ),
-            h(KeyField, {
-              key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
-              account: account.id,
-              credential: account,
-              onSaved: async () => { await refreshAccounts() },
-            }),
-            accountStates[account.id]?.state?.credential?.expired === true
-              || (account.id === activeId && state?.credential?.expired === true)
+            account.auth === 'browser'
+              ? h(BrowserLoginField, {
+                account: account.id,
+                snapshot,
+                expired: accountStates[account.id]?.state?.credential?.expired === true
+                  || (account.id === activeId && state?.credential?.expired === true),
+                onChanged: async () => {
+                  await view.refresh(false)
+                  snapshotRefresh.emit()
+                },
+              })
+              : h(KeyField, {
+                key: account.tokenRef + '|' + (account.configured === true ? '1' : '0') + '|' + (account.masked ?? ''),
+                account: account.id,
+                credential: account,
+                onSaved: async () => { await refreshAccounts() },
+              }),
+            account.auth !== 'browser'
+              && (accountStates[account.id]?.state?.credential?.expired === true
+                || (account.id === activeId && state?.credential?.expired === true))
               ? h('div', { className: 'ink-acct-expired', role: 'status' }, '登录态失效')
               : null,
           )),
@@ -2060,7 +2131,9 @@ window.__ModuleLoader__.load({
           }, h('div', { className: 'ink-row-value' },
             state?.lastSync ? since(state.lastSync.at) + ' · ' + (state.lastSync.ms ?? 0) + ' ms' : '从未')),
           h(SettingRow, { title: '接口地址' }, h('div', { className: 'ink-row-value' }, config?.baseUrl ?? '—')),
-          h(SettingRow, { title: '凭据引用' }, h('div', { className: 'ink-row-value' }, config?.tokenRef ?? '—')),
+          activeAccount?.auth === 'browser'
+            ? h(SettingRow, { title: '登录方式' }, h('div', { className: 'ink-row-value' }, '浏览器登录 · headless-chrome-server'))
+            : h(SettingRow, { title: '凭据引用' }, h('div', { className: 'ink-row-value' }, config?.tokenRef ?? '—')),
           h(SettingRow, {
             title: '本地记录',
             description: config?.dataDir ? config.dataDir + '/logs.jsonl' : undefined,
@@ -2397,7 +2470,9 @@ window.__ModuleLoader__.load({
 
           credential.configured !== true
             ? h('div', { className: 'ink-dash-meta' },
-              '还没有配置 token，请到「插件 → 端砚墨点」里填写。')
+              accounts.find((account) => account.id === activeId)?.auth === 'browser'
+                ? '还没有通过浏览器登录端砚账号，请到「插件 → 端砚墨点」里打开浏览器登录。'
+                : '还没有配置 token，请到「插件 → 端砚墨点」里填写。')
             : null,
 
           h('div', { className: 'ink-dash-cards' },

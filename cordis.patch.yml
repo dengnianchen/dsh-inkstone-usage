@@ -18,6 +18,10 @@
 #                      default: "<DSH_HOME>/inkstone-usage"
 #   timeoutMs          per-request timeout, 1s–2min; default: 12000
 #   enabled            false pauses every poll; default: true
+#   chromeServerModule path to the headless-chrome-server client module;
+#                      default: "~/.local/lib/headless-chrome-server/client.mjs"
+#   browserApp         headless-chrome-server app used for the default account;
+#                      default: "inkstone"
 #   schedule           "cron" (default) syncs once on activation and leaves the
 #                      clock to bin/sync.mjs, so one machine has a single writer
 #                      no matter how many DSH instances run. "host" keeps the
