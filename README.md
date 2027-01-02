@@ -22,34 +22,34 @@
   - 平台接口只被后台同步调用，`rpm_limit` 不受看板操作影响。
 - **远端合并**：快轮询 60s（余额 + 窗口），慢轮询 5min（汇总 + 明细 + 墨点包 + 请求记录）。一次 range 查询就带回平台自己的 `daily_usage` 按日序列，所以补历史不需要逐天打接口。
 - **两种调度**：默认由宿主进程自己定时（`schedule: host`）；也可以交给系统 cron（`schedule: cron`），由 `bin/sync.mjs` 每 5 分钟跑一次，宿主只做一次启动同步，之后从磁盘读取 cron 写入的结果。
-- **多账号**：可同时监视多个端砚账号。每个账号有自己的 token、本地镜像和同步状态；`bin/sync.mjs`（cron）同步**所有**已配账号；左侧栏默认各显示一块（哪些显示在设置里开关）；主面板页头切换当前账号。
-- **凭据安全**：uaa-token 存在 DSH 凭据库（`ctx.credentials`），不写进配置文件；每次请求重新解析，换 token 立即生效。
-- **设置页**：**插件 → 端砚墨点 → 设置** 里有**账号管理**（每个账号一行；token 字段与 DSH 模型设置里的 API 密钥字段同款：已配置时只显示掩码 `eyJ0eXBl••••zIIA` 和编辑图标，点开变成输入框「输入新的 uaa-token」，带显示/隐藏眼睛；另有「左侧栏显示」开关、删除、添加账号）、调度与接口信息、当前账号的本地记录条数，以及最近 20 次同步记录（时间、耗时、范围、触发者、各接口结果）。排版沿用「通用设置」的行式布局（14/22 标题 + 12/18 说明 + 右侧控件 + 细分隔线）。
+- **多账号**：可同时监视多个端砚账号。默认账号「主账号」的登录态由本机 `headless-chrome-server` 浏览器服务托管，不需要手动填写 token；额外账号仍可使用各自独立的 uaa-token。每个账号有自己的本地镜像和同步状态；`bin/sync.mjs`（cron）同步**所有**已配账号；左侧栏默认各显示一块（哪些显示在设置里开关）；主面板页头切换当前账号。
+- **凭据安全**：默认账号的 `uaa-token` 只存在专用 Chrome profile 的 localStorage 中；服务在页面上下文里读取并注入请求头，不返回给插件、不写日志、不落本地凭据库。额外账号的 token 仍存在 DSH 凭据库（`ctx.credentials`）。
+- **设置页**：**插件 → 端砚墨点 → 设置** 里有**账号管理**：默认账号显示「浏览器登录 · headless-chrome-server」和「打开浏览器登录」按钮（弹有头窗口扫码/登录，成功后自动写盘并回到无头）；额外账号保留 token 字段（掩码、编辑图标、显示/隐藏眼睛）；另有「左侧栏显示」开关、删除、添加账号、调度与接口信息、当前账号本地记录条数，以及最近 20 次同步记录。
 
 > DSH 0.4 起设置页迁移到插件面板：打开「插件 → 端砚墨点 → 设置」。要求 DSH `>=0.4.0-rc.1 <0.5.0-0`。
 
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.7
+dsh plugin --profile web install github:dengnianchen/dsh-inkstone-usage#v0.2.0-beta.8
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。首次安装后需要重启宿主（新包名）。
 
 ## 配置
 
-首次使用：**插件 → 端砚墨点 → 设置** → 粘贴 `uaa-token` → 保存并同步（这就是默认账号「主账号」）。
+首次使用：先确保本机 `headless-chrome-server` 服务已运行并配置了 `apps.inkstone`（默认内置），然后打开 **插件 → 端砚墨点 → 设置**，点默认账号的 **打开浏览器登录**。服务会弹出有头浏览器到端砚控制台，在窗口里点「立即前往」并完成登录（微信扫码/密码等）；成功后服务自动写盘并回到无头，插件随后同步墨点数据。
 
-**多账号**：同一个设置页的「账号」区里点「添加」可再加账号（名称 + 各自的 `uaa-token`）。每个账号有独立的凭据引用（`INKSTONE_UAA_TOKEN_2`、`_3`…）和本地镜像（`<dataDir>/accounts/<id>/`；默认账号沿用 `<dataDir>` 本身，已有安装无需迁移）。每个账号行上的「左侧栏显示中 / 已隐藏」按钮决定它是否出现在左侧监视组件；主面板页头的下拉框切换当前查看的账号。cron 的 `bin/sync.mjs` 会同步注册表里所有账号。账号注册表在 `<dataDir>/accounts.json`。
+**多账号**：默认账号「主账号」使用浏览器登录（一个 Chrome profile 同时只能保持一个端砚账号的 localStorage，所以额外账号仍用 token）。同一个设置页的「账号」区里点「添加」可再加账号（名称 + 各自的 `uaa-token`）。每个额外账号有独立的凭据引用（`INKSTONE_UAA_TOKEN_2`、`_3`…）和本地镜像（`<dataDir>/accounts/<id>/`；默认账号沿用 `<dataDir>` 本身，已有安装无需迁移）。每个账号行上的「左侧栏显示中 / 已隐藏」按钮决定它是否出现在左侧监视组件；主面板页头的下拉框切换当前查看的账号。cron 的 `bin/sync.mjs` 会同步注册表里所有账号。账号注册表在 `<dataDir>/accounts.json`。
 
-token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools → Application → Local Storage → 键 `uaa-token`。
-
-也可以直接写进 DSH 凭据库或环境变量（环境变量名默认 `INKSTONE_UAA_TOKEN`）。其余参数在 `cordis.patch.yml` 的 `config` 里改：
+额外账号的 token 取法：登录 <https://discovery.intern-ai.org.cn> 后打开 DevTools → Application → Local Storage → 键 `uaa-token`。也可以直接写进 DSH 凭据库或环境变量（环境变量名默认 `INKSTONE_UAA_TOKEN`）。默认账号不再使用这些 token。其余参数在 `cordis.patch.yml` 的 `config` 里改：
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `baseUrl` | `https://discovery.intern-ai.org.cn` | 控制台与接口同源地址 |
-| `tokenRef` | `INKSTONE_UAA_TOKEN` | 默认账号的凭据引用名（同时是环境变量名）；其它账号的引用由设置页分配 |
+| `tokenRef` | `INKSTONE_UAA_TOKEN` | 额外账号的默认凭据引用名（默认账号已改用浏览器登录） |
+| `chromeServerModule` | `~/.local/lib/headless-chrome-server/client.mjs` | 后台浏览器服务客户端路径 |
+| `browserApp` | `inkstone` | 后台浏览器服务里用于默认账号登录的应用名 |
 | `refreshMs` | `60000` | **增量**轮询：余额 / 5h·7d 窗口 / 墨点包，每次 2 个接口 |
 | `summaryRefreshMs` | `300000` | **全量**轮询：除上面以外，还抓今日汇总、区间汇总，并把请求记录写进 `logs.jsonl` |
 | `historyDays` | `14` | 看板默认时间跨度与 summary 区间（7–31 天）；**不影响本地记录留存** |
@@ -116,7 +116,7 @@ crontab -e
 
 `bin/sync.mjs` 与宿主用的是同一个同步内核（`lib/sync.mjs`），所以两边谁写 `state.json` 都遵守同一套合并规则；宿主的 `/state` 接口会比对文件 mtime，发现 cron 写过就重新读取。退出码：`0` 成功、`1` 同步失败、`2` 没有可用 token。
 
-参数：`--data-dir` `--base-url` `--token-ref` `--history-days` `--account` `--quiet` `--json`。
+参数：`--data-dir` `--base-url` `--token-ref` `--history-days` `--account` `--chrome-server-module` `--browser-app` `--quiet` `--json`。
 
 ## 用到的平台接口
 
@@ -140,7 +140,7 @@ crontab -e
 ## 数据与隐私
 
 - 只读四个 `GET` 接口，不写平台任何数据（不领取免费墨点、不改预警阈值）。
-- uaa-token 只发给 `baseUrl` 指向的端砚域名，存在 DSH 凭据库，不落日志、不进镜像文件。
+- 默认账号的 uaa-token 只存在专用 Chrome profile 的 localStorage 中，由 `headless-chrome-server` 在页面上下文注入请求头；不返回给插件、不落日志、不进镜像文件。额外账号的 token 存在 DSH 凭据库，只发给 `baseUrl` 指向的端砚域名。
 - 镜像只存用量数字与模型名，`state.json` 位于 `dataDir`，删除即可重置。
 
 ## 已知限制
@@ -155,6 +155,7 @@ crontab -e
 
 ## 变更
 
+- `0.2.0-beta.8` — 默认账号「主账号」改用 `headless-chrome-server` 浏览器登录：服务在页面上下文自动读取 localStorage 里的 `uaa-token` 并注入请求头，插件/镜像/日志不接触 token；设置页去掉默认账号的 token 输入框，改为「打开浏览器登录」按钮与登录状态；新增 `POST /dsh-inkstone-usage/browser-login`、`chromeServerModule` / `browserApp` 配置；额外账号继续使用各自 token。
 - `0.2.0-beta.7` — 设置页从 DSH 全局设置迁移到插件面板「端砚墨点 → 设置」页签（改用 `plugins.bundle.settings` 槽，移除 `settings.section`）；侧栏设置按钮与提示改为跳转插件面板；要求 DSH `>=0.4.0-rc.1`。
 
 - `0.2.0-beta.6` — 设置页账号列表按账号分别读取同步状态，登录态失效的账号在其 uaa-token 字段下方显示红色小字「登录态失效」。

@@ -25,6 +25,7 @@
 
 import { fileURLToPath } from 'node:url'
 import { createEngine, InkstoneError, resolveConfig } from './lib/sync.mjs'
+import { loadChromeServerClient } from './lib/browser.mjs'
 import {
   DEFAULT_ACCOUNT_ID,
   accountConfigOf,
@@ -44,6 +45,21 @@ const ROUTE_PREFIX = '/dsh-inkstone-usage'
  */
 export function apply(ctx, rawConfig) {
   const config = resolveConfig(rawConfig)
+  let browserLoginTask = null
+  let browserLoginStartedAt = null
+  let browserLoginResult = null
+
+  /** Shared headless-chrome-server client; loaded lazily and cached by path. */
+  const browserClient = () => loadChromeServerClient(config.chromeServerModule)
+
+  const browserInfo = () => ({
+    app: config.browserApp,
+    login: {
+      inProgress: browserLoginTask !== null,
+      startedAt: browserLoginStartedAt,
+      last: browserLoginResult,
+    },
+  })
 
   /**
    * Resolve a credential reference through the DSH credential store, falling
@@ -131,10 +147,14 @@ export function apply(ctx, rawConfig) {
   async function engineOf(account) {
     let record = engines.get(account.id)
     if (record === undefined) {
+      const isBrowser = account.auth === 'browser'
       const engine = createEngine({
         config: accountConfigOf(config, account),
-        tokenOf: () => tokenOfRef(account.tokenRef),
-        describeCredential: () => describeCredentialRef(account.tokenRef),
+        tokenOf: isBrowser ? undefined : () => tokenOfRef(account.tokenRef),
+        describeCredential: isBrowser
+          ? async () => ({ configured: true, source: 'browser', writable: false })
+          : () => describeCredentialRef(account.tokenRef),
+        ...(isBrowser ? { browserClient } : {}),
       })
       record = { account, engine, loaded: false }
       engines.set(account.id, record)
@@ -154,13 +174,28 @@ export function apply(ctx, rawConfig) {
 
   /** Account list for the page: registry facts plus credential status. */
   async function describeAccounts(accounts) {
-    return Promise.all(accounts.map(async (account) => ({
-      id: account.id,
-      name: account.name,
-      tokenRef: account.tokenRef,
-      sidebar: account.sidebar,
-      ...(await describeCredentialRef(account.tokenRef)),
-    })))
+    return Promise.all(accounts.map(async (account) => {
+      if (account.auth === 'browser') {
+        return {
+          id: account.id,
+          name: account.name,
+          tokenRef: account.tokenRef,
+          sidebar: account.sidebar,
+          auth: 'browser',
+          configured: true,
+          source: 'browser',
+          writable: false,
+        }
+      }
+      return {
+        id: account.id,
+        name: account.name,
+        tokenRef: account.tokenRef,
+        sidebar: account.sidebar,
+        auth: 'token',
+        ...(await describeCredentialRef(account.tokenRef)),
+      }
+    }))
   }
 
   // ── HTTP routes ───────────────────────────────────────────────────────────
@@ -196,6 +231,9 @@ export function apply(ctx, rawConfig) {
   const publicConfig = (account) => ({
     baseUrl: config.baseUrl,
     packageDir,
+    auth: account.auth,
+    browserApp: config.browserApp,
+    chromeServerModule: config.chromeServerModule,
     refreshMs: config.refreshMs,
     summaryRefreshMs: config.summaryRefreshMs,
     historyDays: config.historyDays,
@@ -222,7 +260,60 @@ export function apply(ctx, rawConfig) {
         // ── account registry ─────────────────────────────────────────────
         if (action === 'accounts' && (method === 'GET' || method === 'HEAD')) {
           const accounts = await readAccounts(config)
-          sendJson(res, 200, { ok: true, accounts: await describeAccounts(accounts) })
+          sendJson(res, 200, { ok: true, accounts: await describeAccounts(accounts), browser: browserInfo() })
+          return
+        }
+        if (action === 'browser-login' && method === 'POST') {
+          if (browserLoginTask !== null) {
+            sendJson(res, 200, {
+              ok: true,
+              started: false,
+              running: true,
+              startedAt: browserLoginStartedAt,
+              browser: browserInfo(),
+            })
+            return
+          }
+          const accounts = await readAccounts(config)
+          const target = accounts.find((account) => account.auth === 'browser') ?? accounts[0]
+          browserLoginStartedAt = Date.now()
+          browserLoginResult = null
+          browserLoginTask = (async () => {
+            try {
+              const client = await browserClient()
+              const result = await client.login({
+                app: config.browserApp,
+                timeoutMs: 10 * 60 * 1000,
+              })
+              browserLoginResult = {
+                ok: result?.ok === true,
+                state: result?.state ?? null,
+                error: result?.error ?? null,
+                finishedAt: Date.now(),
+              }
+              if (result?.ok === true) {
+                const record = await engineOf(target)
+                await record.engine.synchronize({ full: true }).catch(() => {})
+              }
+            } catch (error) {
+              browserLoginResult = {
+                ok: false,
+                state: 'failed',
+                error: String(error?.message ?? error),
+                finishedAt: Date.now(),
+              }
+            } finally {
+              browserLoginTask = null
+              browserLoginStartedAt = null
+            }
+          })()
+          sendJson(res, 200, {
+            ok: true,
+            started: true,
+            running: false,
+            startedAt: browserLoginStartedAt,
+            browser: browserInfo(),
+          })
           return
         }
         if (action === 'accounts' && method === 'POST') {
@@ -306,6 +397,7 @@ export function apply(ctx, rawConfig) {
               state: engine.state,
               account: account.id,
               accounts: await describeAccounts(accounts),
+              browser: browserInfo(),
             })
             return
           }
@@ -355,6 +447,28 @@ export function apply(ctx, rawConfig) {
             return
           }
           if (action === 'credential') {
+            if (account.auth === 'browser') {
+              if (method === 'GET' || method === 'HEAD') {
+                sendJson(res, 200, {
+                  ok: true,
+                  credential: {
+                    configured: true,
+                    source: 'browser',
+                    writable: false,
+                    ...(engine.state.credential?.expired === true ? { expired: true } : {}),
+                  },
+                  browser: true,
+                  account: account.id,
+                })
+                return
+              }
+              sendJson(res, 400, {
+                ok: false,
+                error: 'browser-managed',
+                message: '默认账号由 headless-chrome-server 浏览器登录管理，无需填写 token',
+              })
+              return
+            }
             const credentials = ctx.get('credentials')
             if (method === 'GET' || method === 'HEAD') {
               sendJson(res, 200, { ok: true, credential: await describeCredentialRef(account.tokenRef), account: account.id })
